@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FinanceTest {
+    @Test fun allBankAccountsHaveLogoKeys() {
+        BankDirectory.all.forEach { bank ->
+            assertNotNull(bankLogoKey(bank.name))
+            assertEquals(bankLogoKey(bank.name),bankLogoKey("${bank.name} (1234)"))
+        }
+        assertNull(bankLogoKey("Custom local account"))
+    }
     @Test fun all32EthiopianBanksRecognized() {
         assertEquals(32,BankDirectory.banks.size)
         assertEquals(32,BankDirectory.banks.map{it.name}.distinct().size)

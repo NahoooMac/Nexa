@@ -1,14 +1,14 @@
-# NEXA — Hybrid Android source (prototype 0.3)
+# NEXA — Hybrid Android source (prototype 0.4)
 
-The launcher combines the online NEXA productivity workspace at https://nexa-mauve-pi.vercel.app/ (the deployment listed in the GitHub repository) and native private finance. Online workspace opens in a system browser Custom Tab; Google/Firebase login and online features remain web-owned. The Android package retains no INTERNET permission and shares no finance data or credentials with the browser. The existing online budget is intentionally separate from the private SMS ledger. The web app's Budget screen can launch the native finance view through a fixed, data-free Android intent.
+On launch, NEXA opens the existing online productivity workspace at https://nexa-mauve-pi.vercel.app/ in a system browser Custom Tab. The Budget tab, spending shortcut and Quick Add finance action open the native private finance view through a fixed, data-free Android intent; an offline launcher is available by returning from the browser. Google/Firebase login stays browser-owned. The Android package retains no INTERNET permission and shares no finance data or credentials with the browser. Existing manual web budget records remain available in the ordinary web app but are not read in Android workspace mode. AI receives no private finance data.
 
 The repository's Android debug-build workflow checks synthetic tests and publishes a debug APK when successful.
 
-Native Kotlin + Jetpack Compose / Material 3 application with a Room/SQLite database. The design is inspired by the six supplied screenshots: dark green balance cards, pastel money tiles, four bottom destinations, account cards, chronological transaction lists, and analytics. No reference image or financial screenshot is bundled.
+Native Kotlin + Jetpack Compose / Material 3 application with a Room/SQLite database. Dark violet NEXA styling mirrors the existing web design and uses the original GitHub favicon and wordmark. Four finance destinations, account brand icons, chronological transaction lists, and analytics operate offline. No reference image or financial screenshot is bundled.
 
 ## Build and install
 
-This source was produced on a Windows computer without Android Studio, the Android SDK, Gradle or a Java compiler. It has not been compiled or tested on Android; there is no APK in this package.
+Use the GitHub Actions debug build artifact or compile locally. Debug builds from separate runners may have different signing certificates; do not uninstall an older copy that contains private finance records without backing up. The original debug APK is not release-signed.
 
 1. Install Android Studio from https://developer.android.com/studio and Android SDK Platform 35 through SDK Manager. Use JDK 17 and Gradle 8.9 (compatible with the pinned Android Gradle plugin 8.7.3).
 2. Extract this ZIP and open the root directory (the one containing settings.gradle.kts) as an existing Android Studio project. Allow Gradle sync; the first sync downloads build dependencies. If necessary, select a locally installed Gradle 8.9 distribution in Android Studio, or in a terminal with Gradle 8.9 available run `gradle wrapper --gradle-version 8.9` to generate the wrapper.

@@ -5,6 +5,7 @@ import { Input } from './ui/Input';
 import { dbHelpers } from '../lib/db';
 import { pushToGoogleCalendar } from '../lib/calendarSync';
 import AddReminderModal from './AddReminderModal';
+import { FINANCE_ADD_INTENT, isNativeWorkspace } from '../lib/nativeFinance';
 
 type QuickAddModalProps = { isOpen: boolean; onClose: () => void; };
 type FormType = 'none' | 'task' | 'transaction' | 'goal' | 'reminder';
@@ -125,7 +126,12 @@ export default function QuickAddModal({ isOpen, onClose }: QuickAddModalProps) {
               {categories.map(cat => (
                 <button
                   key={cat.type}
-                  onClick={() => setActiveForm(cat.type)}
+                  onClick={() => {
+                    if (cat.type === 'transaction' && isNativeWorkspace()) {
+                      handleClose();
+                      window.location.href = FINANCE_ADD_INTENT;
+                    } else setActiveForm(cat.type);
+                  }}
                   className={`flex flex-col items-center gap-3 p-5 rounded-2xl bg-gradient-to-br ${cat.color} border ${cat.border} hover:scale-105 transition-all press-effect`}
                 >
                   <cat.icon size={26} className={cat.iconColor} />

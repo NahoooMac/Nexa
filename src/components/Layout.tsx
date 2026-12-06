@@ -9,6 +9,7 @@ import { useAuthStore } from '../store/authStore';
 import QuickAddModal from './QuickAddModal';
 import { dbHelpers } from '../lib/db';
 import { generateSuggestions } from '../lib/aiEngine';
+import { FINANCE_INTENT, isNativeWorkspace } from '../lib/nativeFinance';
 
 const navItems = [
   { name: 'Home',   path: '/',       icon: Home },
@@ -61,7 +62,7 @@ export default function Layout() {
       unsubs = [
         dbHelpers.subscribeToTasks(d => { state.tasks = d; update(); }),
         dbHelpers.subscribeToGoals(d => { state.goals = d; update(); }),
-        dbHelpers.subscribeToTransactions(d => { state.transactions = d; update(); }),
+        ...(!isNativeWorkspace() ? [dbHelpers.subscribeToTransactions(d => { state.transactions = d; update(); })] : []),
         dbHelpers.subscribeToWorkouts(d => { state.workouts = d; update(); }),
         dbHelpers.subscribeToCourses(d => { state.courses = d; update(); }),
         dbHelpers.subscribeToReminders(d => { state.reminders = d; update(); }),
@@ -219,7 +220,12 @@ export default function Layout() {
 
       {/* ─── Bottom Navigation ───────────────────────────────── */}
       <nav className="fixed bottom-0 w-full glass-panel px-6 pt-3 pb-5 flex justify-between items-center z-10 rounded-t-3xl">
-        {navItems.map((item) => (
+        {navItems.map((item) => item.path === '/budget' && isNativeWorkspace() ? (
+          <a key={item.name} href={FINANCE_INTENT} className="flex flex-col items-center gap-1 text-[var(--color-text-muted)] hover:text-[var(--color-primary)]" aria-label="Open private Budget">
+            <item.icon size={22} />
+            <span className="text-[9px] font-semibold">Budget</span>
+          </a>
+        ) : (
           <NavLink
             key={item.name}
             to={item.path}

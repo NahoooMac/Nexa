@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,16 +40,23 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.math.BigDecimal
 
-private val green = Color(0xFF26765E)
-private val dark = Color(0xFF193D32)
-private val bg = Color(0xFFF5F7F4)
-private val ink = Color(0xFF23312D)
-private val muted = Color(0xFF7B8883)
-private val mint = Color(0xFFE5F2EC)
-private val peach = Color(0xFFFAEEE6)
-private val sand = Color(0xFFF8F0E5)
-private val lilac = Color(0xFFEAEFF8)
-private val palette = listOf(green, Color(0xFFE39A61), Color(0xFF5C71B8), Color(0xFFC65B8D), Color(0xFF399BA8), Color(0xFFCCAF4B))
+internal val NexaBg = Color(0xFF050014)
+internal val NexaSurface = Color(0xFF0F0A29)
+internal val NexaSurface2 = Color(0xFF1A153A)
+internal val NexaPrimary = Color(0xFF7C3AED)
+internal val NexaAccent = Color(0xFFA78BFA)
+internal val NexaInk = Color(0xFFF1F5F9)
+internal val NexaMuted = Color(0xFF94A3B8)
+private val green = Color(0xFF34D399)
+private val dark = NexaInk
+private val bg = NexaBg
+private val ink = NexaInk
+private val muted = NexaMuted
+private val mint = Color(0xFF123B37)
+private val peach = Color(0xFF401D37)
+private val sand = Color(0xFF3A2B25)
+private val lilac = Color(0xFF2D245B)
+private val palette = listOf(green, Color(0xFFF59E0B), NexaAccent, Color(0xFFF472B6), Color(0xFF22D3EE), Color(0xFFFACC15))
 private val months = listOf("Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazia","Ginbot","Sene","Hamle","Nehase","Pagume")
 private fun eth(ms: Long) = EthiopicCalendar().apply { timeInMillis = ms }
 private fun dual(ms: Long): String {
@@ -73,15 +82,22 @@ private fun periodRows(rows: List<Record>, period: String): List<Record> {
 }
 class MainActivity : ComponentActivity() {
     private var showFinance by mutableStateOf(false)
+    private var addRequested by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Financial views never appear in screenshots or the recent-apps preview.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         showFinance = savedInstanceState?.getBoolean("showFinance") ?: isFinanceLaunch(intent)
+        addRequested = savedInstanceState?.getBoolean("addRequested") ?: isFinanceAddLaunch(intent)
+        val autoLaunch = savedInstanceState == null && !showFinance
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary=green, background=bg, surface=Color.White, onSurface=ink)) {
-                BackHandler(enabled=showFinance) { showFinance=false }
-                if(showFinance) FinanceApp(onWorkspace={showFinance=false})
+            MaterialTheme(colorScheme = darkColorScheme(primary=NexaAccent, onPrimary=NexaBg, primaryContainer=NexaPrimary, onPrimaryContainer=Color.White,
+                secondary=NexaAccent, background=bg, onBackground=ink, surface=NexaSurface, onSurface=ink,
+                surfaceVariant=NexaSurface2, onSurfaceVariant=muted, outline=Color(0xFF43376C))) {
+                fun returnWorkspace() { showFinance=false; openWorkspace(this@MainActivity) }
+                LaunchedEffect(Unit) { if(autoLaunch) openWorkspace(this@MainActivity) }
+                BackHandler(enabled=showFinance) { returnWorkspace() }
+                if(showFinance) FinanceApp(addRequested=addRequested, onAddConsumed={addRequested=false},onWorkspace={returnWorkspace()})
                 else NexaLauncher(onFinance={showFinance=true})
             }
         }
@@ -89,15 +105,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if(isFinanceLaunch(intent)) showFinance=true
+        if(isFinanceLaunch(intent)) { addRequested=isFinanceAddLaunch(intent); showFinance=true }
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("showFinance",showFinance)
+        outState.putBoolean("addRequested",addRequested)
         super.onSaveInstanceState(outState)
     }
 }
 
-@Composable private fun FinanceApp(onWorkspace:()->Unit) {
+@Composable private fun FinanceApp(addRequested:Boolean,onAddConsumed:()->Unit,onWorkspace:()->Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("privacy", Context.MODE_PRIVATE) }
     val store = remember { Store(context) }
@@ -117,6 +134,7 @@ class MainActivity : ComponentActivity() {
     var confirmExport by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(addRequested) { if(addRequested) { editing=null;manual=true;tab="Transactions";onAddConsumed() } }
     val perms = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
     fun has(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     fun toggle() { hidden = !hidden; prefs.edit().putBoolean("hidden", hidden).apply() }
@@ -135,18 +153,18 @@ class MainActivity : ComponentActivity() {
     val nav = listOf("Home","Transactions","Analytics","Accounts")
     val icons = listOf(Icons.Default.Home,Icons.Default.ReceiptLong,Icons.Default.BarChart,Icons.Default.AccountBalanceWallet)
     Scaffold(containerColor=bg, topBar={
-        Surface(color=Color.White, shadowElevation=1.dp) {
+        Surface(color=NexaSurface, shadowElevation=1.dp) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=onWorkspace){Icon(Icons.Default.ArrowBack,"Back to NEXA workspace",tint=green)}
-                Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(green), contentAlignment=Alignment.Center) { Text("N",color=Color.White,fontSize=27.sp,fontWeight=FontWeight.Black) }
-                Text("finance", Modifier.padding(start=8.dp).weight(1f),fontWeight=FontWeight.Bold,fontSize=21.sp)
+                IconButton(onClick=onWorkspace){Icon(Icons.Default.ArrowBack,"Back to NEXA workspace",tint=NexaAccent)}
+                Image(painterResource(R.drawable.nexa_mark),"NEXA",Modifier.size(35.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Fit)
+                Column(Modifier.padding(start=8.dp).weight(1f)) { Text("Budget",fontWeight=FontWeight.Black,fontSize=21.sp); Text("PRIVATE FINANCE",fontSize=9.sp,color=NexaAccent,fontWeight=FontWeight.Bold) }
                 IconButton(onClick={tab="Transactions"; period="All time"; filter="Review"}) { Icon(Icons.Default.Notifications, "Review messages",tint=muted) }
                 IconButton(onClick={settings=true}) { Icon(Icons.Default.Settings,"Settings",tint=muted) }
             }
         }
     }, bottomBar={
-        NavigationBar(containerColor=Color.White) { nav.forEachIndexed { i,n -> NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(icons[i],n)},label={Text(n,fontSize=11.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=mint,selectedIconColor=green,selectedTextColor=green)) } }
-    }, floatingActionButton={FloatingActionButton(onClick={editing=null;manual=true},containerColor=green,contentColor=Color.White,shape=CircleShape) { Icon(Icons.Default.Add,"Add transaction",Modifier.size(30.dp)) }}) { padding ->
+        NavigationBar(containerColor=NexaSurface) { nav.forEachIndexed { i,n -> NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(icons[i],n)},label={Text(n,fontSize=11.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=lilac,selectedIconColor=NexaAccent,selectedTextColor=NexaAccent,unselectedIconColor=muted,unselectedTextColor=muted)) } }
+    }, floatingActionButton={FloatingActionButton(onClick={editing=null;manual=true},containerColor=NexaPrimary,contentColor=Color.White,shape=CircleShape) { Icon(Icons.Default.Add,"Add transaction",Modifier.size(30.dp)) }}) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             when(tab) {
@@ -154,7 +172,7 @@ class MainActivity : ComponentActivity() {
                     Hero("Total balance",etb(accounts.sumOf { balance(it,rows) },hidden),dual(System.currentTimeMillis()),"${accounts.size} accounts",toggle={toggle()})
                     Row(verticalAlignment=Alignment.CenterVertically) { Title("Accounts",Modifier.weight(1f)); TextButton(onClick={tab="Accounts"}) { Text("See all") } }
                     if(accounts.isEmpty()) Panel { Text("No accounts yet"); Text("Import SMS or add an account to get started.",color=muted); Button(onClick={settings=true}) { Text("Set up SMS") } }
-                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(10.dp)) { accounts.forEach { a -> Panel(Modifier.width(180.dp)) { Text(a.name,fontWeight=FontWeight.Bold); Text(etb(balance(a,rows),hidden),fontSize=22.sp,fontWeight=FontWeight.Bold); Text("Local balance",color=muted,fontSize=12.sp) } } }
+                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(10.dp)) { accounts.forEach { a -> Panel(Modifier.width(180.dp)) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) { BankLogo(a.name,35.dp); Text(a.name,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.weight(1f)) }; Text(etb(balance(a,rows),hidden),fontSize=20.sp,fontWeight=FontWeight.Bold); Text("Local balance",color=muted,fontSize=12.sp) } } }
                     rows.filter { it.kind=="LOAN" && it.due!=null }.minByOrNull { it.due!! }?.let { r -> Panel { Text("Loan · ${r.account}",fontWeight=FontWeight.Bold); Text("Due ${dual(r.due!!)}"); Text(etb(r.amount,hidden)) } }
                     val s=summary(recent(rows))
                     TilePair("Money in",etb(s.income,hidden),mint,"Money out",etb(s.spending,hidden),peach)
@@ -198,7 +216,7 @@ class MainActivity : ComponentActivity() {
                         val b=balance(a,rows);val ar=rows.filter { it.account==a.name }; val s=summary(recent(ar))
                         Panel {
                             Box(Modifier.fillMaxWidth().height(4.dp).background(palette[i%palette.size]))
-                            Text(a.name,fontWeight=FontWeight.Bold,fontSize=20.sp); Text(if(ar.any { it.balance!=null }) "● Latest SMS balance + later movements" else if(ar.none { it.kind!="REVIEW" }&&a.opened==0L) "No balance confirmed · review SMS" else "Estimated from records",color=muted,fontSize=12.sp)
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { BankLogo(a.name,52.dp); Column(Modifier.weight(1f)) { Text(a.name,fontWeight=FontWeight.Bold,fontSize=19.sp); Text(if(ar.any { it.balance!=null }) "● Latest SMS balance + later movements" else if(ar.none { it.kind!="REVIEW" }&&a.opened==0L) "No balance confirmed · review SMS" else "Estimated from records",color=muted,fontSize=12.sp) } }
                             Text(etb(b,hidden),fontWeight=FontWeight.Bold,fontSize=27.sp)
                             if(!hidden && total>0) LinearProgressIndicator(progress={ (b.toFloat()/total).coerceIn(0f,1f) },Modifier.fillMaxWidth(),color=palette[i%palette.size],trackColor=mint)
                             TilePair("In",etb(s.income,hidden),mint,"Out",etb(s.spending,hidden),peach)
@@ -236,12 +254,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Title(s:String, modifier:Modifier=Modifier) = Text(s,modifier,fontSize=25.sp,fontWeight=FontWeight.Bold)
 @Composable private fun Panel(modifier:Modifier=Modifier, content:@Composable ColumnScope.()->Unit) {
-    Surface(modifier=modifier.fillMaxWidth(),shape=RoundedCornerShape(25.dp),color=Color.White,border=BorderStroke(1.dp,Color(0xFFE5EAE5))) {
+    Surface(modifier=modifier.fillMaxWidth(),shape=RoundedCornerShape(25.dp),color=NexaSurface,border=BorderStroke(1.dp,Color.White.copy(alpha=.075f))) {
         Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
     }
 }
 @Composable private fun Hero(label:String,amount:String,sub:String,footer:String,toggle:(()->Unit)?=null) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(listOf(Color(0xFF174C3C),Color(0xFF389979))))) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(listOf(Color(0xFF27205B),Color(0xFF5B218F))))) {
         Box(Modifier.align(Alignment.TopEnd).offset(30.dp,(-35).dp).size(165.dp).clip(CircleShape).background(Color.White.copy(alpha=.09f)))
         Column(Modifier.padding(23.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
             Text(sub,Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).padding(10.dp),color=Color.White,fontSize=13.sp)
@@ -271,9 +289,10 @@ class MainActivity : ComponentActivity() {
     val label=when(r.kind){"INCOME"->"Money received";"EXPENSE"->"Money sent";"LOAN"->"Loan received";"REPAYMENT"->"Loan repayment";"TRANSFER"->"Own-account transfer";else->"Needs review"}
     val sign=when(r.kind){"INCOME","LOAN"->"+";"EXPENSE","REPAYMENT"->"−";else->""}
     Row(Modifier.fillMaxWidth().clickable(onClick=edit).padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+        BankLogo(r.account,36.dp); Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)){Text(label,fontWeight=FontWeight.Medium);Text("${r.account} · ${Instant.ofEpochMilli(r.date).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))}",color=muted,fontSize=12.sp);if(r.note.isNotBlank())Text(r.note,color=muted,fontSize=11.sp)}
         Column(horizontalAlignment=Alignment.End){if(r.kind!="REVIEW")Text(sign+etb(r.amount,hidden),fontWeight=FontWeight.Bold,color=if(r.kind=="INCOME")green else ink);if(r.fee+r.vat>0)Text("Fee ${etb(r.fee,hidden)} · VAT ${etb(r.vat,hidden)}",fontSize=10.sp,color=muted)}
-    };HorizontalDivider(color=Color(0xFFF0F1EF))
+    };HorizontalDivider(color=Color.White.copy(alpha=.07f))
 }
 
 @Composable private fun Analytics(all:List<Record>,hidden:Boolean,go:(String)->Unit) {
@@ -403,7 +422,7 @@ class MainActivity : ComponentActivity() {
             if(found.isEmpty()) Text("No matching bank. Select New custom bank to register it.",color=muted)
             Column(Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())) {
                 found.forEach { bank -> Row(Modifier.fillMaxWidth().clickable { name=bank }.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=name==bank,onClick={name=bank});Text(bank)
+                RadioButton(selected=name==bank,onClick={name=bank});BankLogo(bank,35.dp);Spacer(Modifier.width(9.dp));Text(bank,modifier=Modifier.weight(1f))
                 } }
             }
         }

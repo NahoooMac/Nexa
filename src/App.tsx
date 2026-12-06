@@ -10,6 +10,8 @@ import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ProtectedRoute from './components/ProtectedRoute';
 import PinLock from './components/PinLock';
+import NativeFinanceCard from './components/NativeFinanceCard';
+import { isNativeWorkspace } from './lib/nativeFinance';
 import { useAuthStore } from './store/authStore';
 import { usePinStore } from './store/pinStore';
 
@@ -74,6 +76,7 @@ function PinLockWrapper({ children }: { children: React.ReactNode }) {
 
 function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const nativeWorkspace = isNativeWorkspace();
 
   useEffect(() => {
     handleGoogleRedirectResult();
@@ -93,7 +96,7 @@ function App() {
             <Route index            element={<Suspense fallback={<PageLoader />}><Dashboard /></Suspense>} />
             <Route path="goals"     element={<Suspense fallback={<PageLoader />}><Goals /></Suspense>} />
             <Route path="tasks"     element={<Suspense fallback={<PageLoader />}><Tasks /></Suspense>} />
-            <Route path="budget"    element={<Suspense fallback={<PageLoader />}><Budget /></Suspense>} />
+            <Route path="budget"    element={nativeWorkspace ? <NativeFinanceCard /> : <Suspense fallback={<PageLoader />}><Budget /></Suspense>} />
             <Route path="learning"  element={<Suspense fallback={<PageLoader />}><Learning /></Suspense>} />
             <Route path="workouts"  element={<Suspense fallback={<PageLoader />}><Workouts /></Suspense>} />
             <Route path="settings"  element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />

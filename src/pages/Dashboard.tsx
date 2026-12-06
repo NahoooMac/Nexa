@@ -5,6 +5,7 @@ import { CheckCircle2, Circle, ArrowRight, Target, Wallet, Flame } from 'lucide-
 import { dbHelpers } from '../lib/db';
 import { generateSuggestions, computeProductivityScore, type Suggestion } from '../lib/aiEngine';
 import { Link, useNavigate } from 'react-router-dom';
+import { FINANCE_INTENT, isNativeWorkspace } from '../lib/nativeFinance';
 
 
 
@@ -23,7 +24,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     const unsubTasks = dbHelpers.subscribeToTasks(setTasks);
-    const unsubTxs = dbHelpers.subscribeToTransactions(setTransactions);
+    const unsubTxs = isNativeWorkspace() ? () => {} : dbHelpers.subscribeToTransactions(setTransactions);
     const unsubGoals = dbHelpers.subscribeToGoals(setGoals);
     const unsubWorkouts = dbHelpers.subscribeToWorkouts(setWorkouts);
     const unsubCourses = dbHelpers.subscribeToCourses(setCourses);
@@ -166,7 +167,7 @@ export default function Dashboard() {
             <span className="text-[10px] font-bold text-rose-300 uppercase tracking-widest flex items-center gap-1 mb-1">
               <Wallet size={10} /> Today's Spend
             </span>
-            <span className="text-xl font-bold text-rose-100">${todaysExpense.toFixed(0)}</span>
+            {isNativeWorkspace() ? <a href={FINANCE_INTENT} className="text-sm font-bold text-purple-200 underline underline-offset-4">View Budget</a> : <span className="text-xl font-bold text-rose-100">${todaysExpense.toFixed(0)}</span>}
           </Card>
           
           <Card className="flex-1 flex flex-col justify-center items-center py-4 bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">
