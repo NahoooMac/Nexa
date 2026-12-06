@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 // an external intent. Browser and finance use separate app sandboxes and no JS bridge.
 internal const val WORKSPACE_URL = "https://nexa-mauve-pi.vercel.app/"
 internal fun isFinanceLaunch(intent: Intent?): Boolean {
-    if(intent?.action != Intent.ACTION_VIEW) return false
+    if(intent == null || intent.action != Intent.ACTION_VIEW) return false
     val uri = intent.data ?: return false
     return uri.scheme == "nexa-finance" && uri.host == "open" &&
         (uri.path.isNullOrEmpty() || uri.path == "/") && uri.query == null && uri.fragment == null
