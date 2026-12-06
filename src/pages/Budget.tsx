@@ -3,6 +3,7 @@ import { Card } from '../components/ui/Card';
 import { ArrowDownRight, ArrowUpRight, Receipt, PieChart as PieChartIcon, TrendingUp, Wallet, Trash2, Plus } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, AreaChart, Area, XAxis } from 'recharts';
 import { dbHelpers } from '../lib/db';
+import NativeFinanceCard from '../components/NativeFinanceCard';
 
 type Transaction = { id: string; title: string; amount: number; type: 'income' | 'expense'; category: string; date: string; };
 type FilterTab = 'overview' | 'income' | 'expenses' | 'categories' | 'savings' | 'reports';
@@ -148,7 +149,7 @@ export default function Budget() {
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl font-black">Budget</h1>
-          <p className="text-[var(--color-text-muted)] text-sm mt-0.5">Manage your money</p>
+          <p className="text-[var(--color-text-muted)] text-sm mt-0.5">Online manual budget · synced to your account</p>
         </div>
         <button
           onClick={() => setShowAddModal(true)}
@@ -157,6 +158,8 @@ export default function Budget() {
           <Plus size={14} /> Add
         </button>
       </div>
+
+      <NativeFinanceCard />
 
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {tabs.map(tab => (

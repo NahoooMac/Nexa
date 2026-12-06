@@ -1,4 +1,24 @@
-# React + TypeScript + Vite
+# NEXA — Hybrid personal productivity and private finance
+
+NEXA combines the existing React/Firebase productivity workspace with a native Android finance module.
+
+## Android app
+
+The `android/` folder is a self-contained Kotlin/Compose/Room project. Install the debug APK built by the **NEXA Android debug build** GitHub Actions workflow, or build locally using Android Studio, JDK 17, Android SDK 35, and Gradle 8.9. See [Android build and privacy instructions](android/README.md).
+
+- **Workspace:** opens this project's existing HTTPS deployment in a browser Custom Tab so Firebase login, Google sign-in, calendar, goals, tasks, learning, workout, reminders, AI insights and the original manual online budget remain available with the existing account.
+- **Private finance:** runs inside the Android package with local-only SMS import and detection for Ethiopian banks and wallets. No network permission, Firebase SDK, JavaScript bridge or financial-data transfer. SMS records are not synchronized to the existing online budget. Users may manually enter separate budget amounts online as before.
+- **Navigation:** the web Budget page contains an Android-only link that opens the native finance screen. The link contains no account, token or transaction parameters. Back returns to the launcher, and the workspace opens in the user's browser rather than an embedded WebView.
+
+If the website is unavailable or the Android browser is offline, private finance remains available. SMS permissions are Android-restricted and require the user and installer to grant them. There is no automatic cloud migration of old financial records.
+
+## Web development
+
+Run `npm ci` then `npm run build` or `npm run dev` from the repository root.
+
+---
+
+## React + TypeScript + Vite tooling
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
