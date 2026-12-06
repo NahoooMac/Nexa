@@ -3,7 +3,7 @@ import type { EngineInput, FinancialAnalytics } from './aiEngine';
 export type AIRequestMode = 'quick' | 'deep';
 
 export interface NexaAIContext {
-  finance: FinancialAnalytics;
+  finance?: FinancialAnalytics;
   tasks: EngineInput['tasks'];
   goals: EngineInput['goals'];
   workouts: EngineInput['workouts'];

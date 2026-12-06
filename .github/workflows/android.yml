@@ -6,7 +6,7 @@ on:
       - 'android/**'
       - '.github/workflows/android.yml'
   push:
-    branches: [main, nexa-hybrid-android]
+    branches: [main, nexa-hybrid-android, nexa-budget-branding]
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'

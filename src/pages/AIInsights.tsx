@@ -6,6 +6,7 @@ import { askNexaAI } from '../lib/aiClient';
 import { dbHelpers } from '../lib/db';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { FINANCE_INTENT, isNativeWorkspace } from '../lib/nativeFinance';
 
 const SCORE_LABEL = (s: number) => s >= 80 ? 'Excellent 🚀' : s >= 60 ? 'Good 👍' : s >= 40 ? 'Fair ✊' : 'Needs Work 💡';
 
@@ -37,6 +38,7 @@ function buildActionPrompt(action: AIAction) {
 
 export default function AIInsights() {
   const navigate = useNavigate();
+  const nativeWorkspace = isNativeWorkspace();
   const { user } = useAuthStore();
   const [tasks, setTasks] = useState<any[]>([]);
   const [goals, setGoals] = useState<any[]>([]);
@@ -57,7 +59,7 @@ export default function AIInsights() {
     const unsubs = [
       dbHelpers.subscribeToTasks(setTasks),
       dbHelpers.subscribeToGoals(setGoals),
-      dbHelpers.subscribeToTransactions(setTransactions),
+      ...(!nativeWorkspace ? [dbHelpers.subscribeToTransactions(setTransactions)] : []),
       dbHelpers.subscribeToWorkouts(setWorkouts),
       dbHelpers.subscribeToCourses(setCourses),
       dbHelpers.subscribeToReminders(setReminders),
@@ -78,6 +80,7 @@ export default function AIInsights() {
   }, [tasks, goals, transactions, workouts, courses, reminders, streak]);
 
   const runAI = async (action: AIAction) => {
+    if (nativeWorkspace && ['spending', 'savings', 'unusual'].includes(action)) return;
     setAiLoading(true);
     setAiError('');
     setAiText('');
@@ -93,8 +96,11 @@ export default function AIInsights() {
           : transactions;
 
       const periodFinance = analyzeFinances(periodTransactions);
-      const result = await askNexaAI(buildActionPrompt(action), {
-        finance: periodFinance,
+      const prompt = nativeWorkspace && (isWeekly || isMonthly)
+        ? `Create my ${isWeekly ? 'weekly' : 'monthly'} productivity-only Nexa report. Summarize tasks, goals, learning, workouts, reminders and streak; do not infer financial information.`
+        : buildActionPrompt(action);
+      const result = await askNexaAI(prompt, {
+        ...(nativeWorkspace ? {} : { finance: periodFinance }),
         tasks: isWeekly || isMonthly ? tasks : tasks,
         goals,
         workouts,
@@ -144,10 +150,11 @@ export default function AIInsights() {
         <p className="text-xs text-[var(--color-text-muted)] mb-4">AI only runs when you press a button. Your normal Nexa calculations stay local and cost nothing.</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {actionButton('spending', 'Analyze Spending', <TrendingUp size={17} />, 'See where your money is going')}
-          {actionButton('savings', 'Review Savings', <Wallet size={17} />, 'Understand savings and trends')}
+          {!nativeWorkspace && actionButton('spending', 'Analyze Spending', <TrendingUp size={17} />, 'See where your money is going')}
+          {!nativeWorkspace && actionButton('savings', 'Review Savings', <Wallet size={17} />, 'Understand savings and trends')}
           {actionButton('productivity', 'Analyze Productivity', <Sparkles size={17} />, 'Review your progress and focus')}
-          {actionButton('unusual', 'Find Unusual Spending', <FileText size={17} />, 'Spot expenses worth checking')}
+          {!nativeWorkspace && actionButton('unusual', 'Find Unusual Spending', <FileText size={17} />, 'Spot expenses worth checking')}
+          {nativeWorkspace && <a href={FINANCE_INTENT} className="p-4 rounded-2xl bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm font-bold text-purple-200">Budget analytics · on device</a>}
         </div>
 
         <div className="border-t border-[var(--color-border)] mt-4 pt-4">
@@ -178,14 +185,14 @@ export default function AIInsights() {
         )}
       </Card>
 
-      <Card className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">
+      {!nativeWorkspace && <Card className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">
         <div className="flex items-center justify-between">
           <div><p className="text-[10px] font-bold text-emerald-300 uppercase tracking-widest">Savings</p><p className="text-3xl font-black text-emerald-400">{finance.netSavings.toFixed(0)}</p><p className="text-xs text-[var(--color-text-muted)]">{finance.savingsRate.toFixed(0)}% savings rate</p></div>
           <Wallet className="text-emerald-400" />
         </div>
-      </Card>
+      </Card>}
 
-      {topCategory && (
+      {!nativeWorkspace && topCategory && (
         <Card>
           <div className="flex items-center gap-2 mb-3"><TrendingUp size={16} className="text-rose-400" /><h2 className="font-bold">Spending Snapshot</h2></div>
           <p className="text-sm">Your largest tracked category is <strong>{topCategory.category}</strong> at <strong>{topCategory.amount.toFixed(0)}</strong> ({topCategory.percentage.toFixed(0)}% of expenses).</p>
@@ -196,7 +203,7 @@ export default function AIInsights() {
       <div className="grid grid-cols-2 gap-3">
         <Card className="flex items-center gap-3"><CheckSquare size={18} className="text-indigo-400" /><div><p className="text-xl font-black">{completedTasks}</p><p className="text-[10px] text-[var(--color-text-muted)]">Tasks Done</p></div></Card>
         <Card className="flex items-center gap-3"><Dumbbell size={18} className="text-rose-400" /><div><p className="text-xl font-black">{workouts.length}</p><p className="text-[10px] text-[var(--color-text-muted)]">Workouts</p></div></Card>
-        <Card className="flex items-center gap-3"><Wallet size={18} className="text-emerald-400" /><div><p className="text-xl font-black">{finance.savingsRate.toFixed(0)}%</p><p className="text-[10px] text-[var(--color-text-muted)]">Savings Rate</p></div></Card>
+        {!nativeWorkspace && <Card className="flex items-center gap-3"><Wallet size={18} className="text-emerald-400" /><div><p className="text-xl font-black">{finance.savingsRate.toFixed(0)}%</p><p className="text-[10px] text-[var(--color-text-muted)]">Savings Rate</p></div></Card>}
         <Card className="flex items-center gap-3"><BookOpen size={18} className="text-amber-400" /><div><p className="text-xl font-black">{activeCourses}</p><p className="text-[10px] text-[var(--color-text-muted)]">Active Courses</p></div></Card>
       </div>
 
