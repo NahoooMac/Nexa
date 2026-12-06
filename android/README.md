@@ -1,0 +1,51 @@
+# NEXA — Hybrid Android source (prototype 0.3)
+
+The launcher combines the online NEXA productivity workspace at https://nexa-mauve-pi.vercel.app/ (the deployment listed in the GitHub repository) and native private finance. Online workspace opens in a system browser Custom Tab; Google/Firebase login and online features remain web-owned. The Android package retains no INTERNET permission and shares no finance data or credentials with the browser. The existing online budget is intentionally separate from the private SMS ledger. The web app's Budget screen can launch the native finance view through a fixed, data-free Android intent.
+
+The repository's Android debug-build workflow checks synthetic tests and publishes a debug APK when successful.
+
+Native Kotlin + Jetpack Compose / Material 3 application with a Room/SQLite database. The design is inspired by the six supplied screenshots: dark green balance cards, pastel money tiles, four bottom destinations, account cards, chronological transaction lists, and analytics. No reference image or financial screenshot is bundled.
+
+## Build and install
+
+This source was produced on a Windows computer without Android Studio, the Android SDK, Gradle or a Java compiler. It has not been compiled or tested on Android; there is no APK in this package.
+
+1. Install Android Studio from https://developer.android.com/studio and Android SDK Platform 35 through SDK Manager. Use JDK 17 and Gradle 8.9 (compatible with the pinned Android Gradle plugin 8.7.3).
+2. Extract this ZIP and open the root directory (the one containing settings.gradle.kts) as an existing Android Studio project. Allow Gradle sync; the first sync downloads build dependencies. If necessary, select a locally installed Gradle 8.9 distribution in Android Studio, or in a terminal with Gradle 8.9 available run `gradle wrapper --gradle-version 8.9` to generate the wrapper.
+3. Run `gradlew.bat testDebugUnitTest assembleDebug` (Windows) or `./gradlew testDebugUnitTest assembleDebug` (other systems). Alternatively use Android Studio's Build > Build APK(s).
+4. The debug APK is normally at app/build/outputs/apk/debug/app-debug.apk. Connect a test phone and use Android Studio Run or install the APK with the device's normal installer.
+5. Open NEXA Finance. Use Settings > Allow SMS & import history. Android may grant one, both, or neither permission. Manual entry works without permission. Android marks READ_SMS and RECEIVE_SMS as hard-restricted; the installer must allowlist them. NEXA does not attempt to bypass permission restrictions.
+
+Windows alternative: after installing Android Studio and SDK 35, run `.\BUILD-APK.ps1` in PowerShell from the project directory. It downloads the official Gradle 8.9 distribution into this project if needed, checks the SHA-256, runs the unit tests and assembles the debug APK, then copies the APK to `NEXA-Finance.apk` in the project directory. It needs normal internet access to Gradle and Google's Android dependency repositories. It does not read or transmit SMS or financial records.
+
+## Implemented prototype
+
+- Home: aggregate balance, Ethiopian and Gregorian date, accounts, loan due card, monthly income/outflow, fees and repayment totals, recent records.
+- Transactions: date scopes, categories, search, review queue, manual edits, deletion, CSV and confirmation of own-account transfer candidates.
+- Analytics: Ethiopian monthly periods, cash-flow summary, monthly bars, category breakdown/donut, biggest expenses, links to fees, loans and transfers.
+- Accounts: detected providers or manual additions, balances, recent flows, fees and outstanding loan amount.
+- Local-only historical SMS import and incoming SMS receiver. Includes all 32 institutions in the National Bank of Ethiopia's public bank directory as of December 4, 2026, plus telebirr, CBE Birr, Amole, M-PESA, HelloCash, Michu and E-Birr. Source: https://nbe.gov.et/financial-institutions/banks/ (all six directory pages). Bank names and common variants are built-in; variants are not guaranteed to be the actual verified sender IDs. CBE, telebirr and CBE Birr have modular entry points; remaining institutions use a conservative generic English transaction parser.
+- Open Accounts > Add bank to search the directory, add another account or register any future institution by name, last 3–4 account digits and optional exact SMS sender ID. The mappings stay on the phone; no app update is required. Known sender with a transaction-like SMS creates an account as appropriate; an amount that cannot be confidently parsed goes into Review, not cash-flow totals. Unknown financial senders go to Review until an exact sender ID is registered. Import again after registering a sender to retry earlier review records without replacing already classified entries.
+- Amounts are represented as integer centimes, not floating point.
+- A transfer is suggested only when a unique equal principal debit and credit appear in different accounts within five minutes. The user must confirm. Transfer principal is excluded from external income/spending; charges remain expenses. Confirmed transfers can be undone.
+- Latest reported SMS account balance is used as a checkpoint, plus later movements; otherwise an estimated opening balance plus recorded movements is used. Loan amounts and repayments are aggregate principal, not a bank-verified loan ledger. Due dates are manual.
+- Privacy starts enabled. It masks displayed monetary amounts and charts; opening an edit form intentionally exposes its values. Explicit CSV export includes amounts and notes. The app has no INTERNET permission, no servers, analytics SDKs, message-body retention or background upload. Android backup and screenshots are disabled. The Room database resides in the Android application sandbox; it is not separately database-encrypted.
+
+## Privacy and SMS validation
+
+No real SMS templates were supplied. All test strings are invented, not verified bank formats. Sender names/short codes are provisional and not authenticated; sender spoofing is possible. Expense/income parsing and fee interpretation must be verified before treating totals as accurate. Messages in Amharic or templates with unfamiliar wording are routed to review when recognizable as financial, not automatically assigned amounts. OTP filtering rejects common English indicators; unknown non-financial texts are ignored and no raw text is persisted. Review records are intentionally sparse; inspect the original privately in the phone's messaging app.
+
+For parser refinement, use a few manually redacted examples per bank for money in, money out, fee/VAT, transfer, cash withdrawal, loan and repayment. Replace personal names, full identifiers, transaction IDs and amounts consistently with synthetic values; do not provide OTPs, PINs or passwords.
+
+## Test checklist
+
+The JUnit source under app/src/test includes synthetic cases for all 32 banks, directory aliases, custom future bank registration matching, wallets, CBE, telebirr, CBE Birr, fees, balances, loans, OTP rejection, unknown messages, transfer ambiguity, accounting and CSV. Run them with the command above; they have not been run on this host.
+
+On a test Android device/emulator, verify onboarding when each permission is granted/denied, empty state, manual creation, edit/delete, privacy, background receiving, importing twice, transfer pair/unpair, Ethiopian date conversion (including New Year/Pagume), receipt balance checkpoints, CSV and rotation/process restart. For SMS testing use synthetic messages on a test device, not a personal inbox. Android may block certain SMS access regardless of requesting permissions.
+
+## Known limitations before personal production use
+
+- Android build, instrumentation tests and UI rendering still require the SDK. Visual similarity is design-based rather than screenshot-verified.
+- Exact bank templates, aliases, balance checkpoints, combined fees, account identity and loan semantics require real-template validation. Multiple accounts without distinguishable suffixes can be grouped. Incoming broadcast timestamp and inbox timestamp may differ; reference IDs or identical fingerprints deduplicate, so messages without IDs can occasionally duplicate. Deleting an imported record followed by re-import can recreate it.
+- The receiver performs small local transactions; OS delivery can vary. The import is user-triggered and can be rerun after interruption. The app is not a bank and must not be used as the sole source of financial truth.
+- Scope is a personal prototype; no remote backup, sync, bank integration, Play Store publication, or tested release signing.
