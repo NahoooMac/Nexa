@@ -24,6 +24,7 @@ data class Account(@PrimaryKey val name: String, val opening: Long = 0, val open
     @Query("SELECT * FROM records ORDER BY date DESC") fun records(): Flow<List<Record>>
     @Query("SELECT * FROM records ORDER BY date DESC") suspend fun snapshot(): List<Record>
     @Query("SELECT * FROM accounts ORDER BY name") fun accounts(): Flow<List<Account>>
+    @Query("SELECT * FROM accounts ORDER BY name") suspend fun accountList(): List<Account>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(record: Record): Long
     @Upsert suspend fun save(record: Record)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun add(account: Account)

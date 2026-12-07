@@ -1,22 +1,30 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.nexa.finance
 
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
-import android.icu.util.EthiopicCalendar
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,418 +33,912 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.math.BigDecimal
 
-internal val NexaBg = Color(0xFF050014)
-internal val NexaSurface = Color(0xFF0F0A29)
-internal val NexaSurface2 = Color(0xFF1A153A)
-internal val NexaPrimary = Color(0xFF7C3AED)
-internal val NexaAccent = Color(0xFFA78BFA)
-internal val NexaInk = Color(0xFFF1F5F9)
-internal val NexaMuted = Color(0xFF94A3B8)
-private val green = Color(0xFF34D399)
-private val dark = NexaInk
-private val bg = NexaBg
-private val ink = NexaInk
-private val muted = NexaMuted
-private val mint = Color(0xFF123B37)
-private val peach = Color(0xFF401D37)
-private val sand = Color(0xFF3A2B25)
-private val lilac = Color(0xFF2D245B)
-private val palette = listOf(green, Color(0xFFF59E0B), NexaAccent, Color(0xFFF472B6), Color(0xFF22D3EE), Color(0xFFFACC15))
-private val months = listOf("Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazia","Ginbot","Sene","Hamle","Nehase","Pagume")
-private fun eth(ms: Long) = EthiopicCalendar().apply { timeInMillis = ms }
-private fun dual(ms: Long): String {
-    val e = eth(ms)
-    val g = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH))
-    return "${e.get(5)} ${months[e.get(2)]} ${e.get(1)} · $g"
+// ---------- Helpers ----------
+internal fun localDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+internal fun gFmt(d: LocalDate, p: String) = d.format(DateTimeFormatter.ofPattern(p, Locale.ENGLISH))
+internal fun ethText(d: LocalDate) = Ethiopic.of(d).let { "${it.day} ${Ethiopic.monthName(it.month)} ${it.year}" }
+internal fun dual(ms: Long) = localDate(ms).let { "${ethText(it)} · ${gFmt(it, "MMM d, yyyy")}" }
+internal fun etb(n: Long, hide: Boolean = false) = if (hide) "ETB ••••" else "ETB " + String.format(Locale.US, "%,.2f", BigDecimal.valueOf(n, 2))
+internal fun parseMoney(s: String): Long? = runCatching { BigDecimal(s.replace(",", "").trim()).movePointRight(2).longValueExact() }.getOrNull()?.takeIf { it >= 0 }
+private fun List<Record>.within(r: DateRange) = if (r.start == null && r.endExclusive == null) this else filter { localDate(it.date) in r }
+internal fun utcDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+internal fun utcMillis(d: LocalDate): Long = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+private data class KindStyle(val icon: ImageVector, val tint: Color, val back: Color, val label: String, val sign: String)
+private fun kindStyle(kind: String) = when (kind) {
+    "INCOME" -> KindStyle(Icons.Default.SouthWest, green, mint, "Money received", "+")
+    "EXPENSE" -> KindStyle(Icons.Default.NorthEast, coral, peach, "Money sent", "−")
+    "LOAN" -> KindStyle(Icons.Default.AccountBalance, indigo, lilac, "Loan received", "+")
+    "REPAYMENT" -> KindStyle(Icons.Default.Payments, indigo, lilac, "Loan repayment", "−")
+    "TRANSFER" -> KindStyle(Icons.Default.SwapHoriz, muted, Color(0x1494A3B8), "Own-account transfer", "")
+    else -> KindStyle(Icons.Default.QuestionMark, amber, sand, "Needs review", "")
 }
-private fun etb(n: Long, hide: Boolean = false) = if (hide) "ETB • • • •" else "ETB " + String.format(Locale.US, "%,.2f", BigDecimal.valueOf(n,2))
-private fun parseMoney(s: String): Long? = runCatching { BigDecimal(s.replace(",", "")).movePointRight(2).longValueExact() }.getOrNull()?.takeIf { it >= 0 }
-private fun startToday() = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-private fun recent(rows: List<Record>) = rows.filter { it.date >= System.currentTimeMillis() - 30L*86400000 }
-private fun periodRows(rows: List<Record>, period: String): List<Record> {
-    val now = System.currentTimeMillis()
-    val e = eth(now)
-    return when(period) {
-        "Today" -> rows.filter { it.date >= startToday() }
-        "Last 30 days" -> recent(rows)
-        "This Ethiopian month" -> rows.filter { val r = eth(it.date); r.get(1)==e.get(1) && r.get(2)==e.get(2) }
-        "Previous month" -> { e.add(2,-1); rows.filter { val r=eth(it.date); r.get(1)==e.get(1) && r.get(2)==e.get(2) } }
-        "3 months", "6 months" -> { e.set(5,1); e.add(2, if(period=="3 months") -2 else -5); rows.filter { it.date >= e.timeInMillis - 86400000 } }
-        else -> rows
-    }
-}
+
 class MainActivity : ComponentActivity() {
-    private var showFinance by mutableStateOf(false)
-    private var addRequested by mutableStateOf(false)
+    /** Set by a reminder notification ("tab") or Nexa web's nexa-finance://open/add link. */
+    private val launch = mutableStateOf<String?>(null)
+    private fun read(intent: Intent?) {
+        intent?.getStringExtra("tab")?.let { launch.value = it }
+        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "nexa-finance") launch.value = if (intent.data?.path == "/add") "add" else "Money"
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); read(intent) }
     override fun onCreate(savedInstanceState: Bundle?) {
+        read(intent)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(bg.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(card.toArgb()))
         super.onCreate(savedInstanceState)
         // Financial views never appear in screenshots or the recent-apps preview.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        showFinance = savedInstanceState?.getBoolean("showFinance") ?: isFinanceLaunch(intent)
-        addRequested = savedInstanceState?.getBoolean("addRequested") ?: isFinanceAddLaunch(intent)
-        val autoLaunch = savedInstanceState == null && !showFinance
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary=NexaAccent, onPrimary=NexaBg, primaryContainer=NexaPrimary, onPrimaryContainer=Color.White,
-                secondary=NexaAccent, background=bg, onBackground=ink, surface=NexaSurface, onSurface=ink,
-                surfaceVariant=NexaSurface2, onSurfaceVariant=muted, outline=Color(0xFF43376C))) {
-                fun returnWorkspace() { showFinance=false; openWorkspace(this@MainActivity) }
-                LaunchedEffect(Unit) { if(autoLaunch) openWorkspace(this@MainActivity) }
-                BackHandler(enabled=showFinance) { returnWorkspace() }
-                if(showFinance) FinanceApp(addRequested=addRequested, onAddConsumed={addRequested=false},onWorkspace={returnWorkspace()})
-                else NexaLauncher(onFinance={showFinance=true})
-            }
+            MaterialTheme(colorScheme = darkColorScheme(primary = violet, onPrimary = Color.White, primaryContainer = Color(0xFF2D245B),
+                onPrimaryContainer = ink, secondaryContainer = Color(0xFF2D245B), onSecondaryContainer = ink, background = bg, onBackground = ink,
+                surface = card, onSurface = ink, onSurfaceVariant = muted, outline = Color(0x33FFFFFF), outlineVariant = line,
+                surfaceContainerHighest = raised, surfaceContainerHigh = raised, surfaceContainer = raised, surfaceContainerLow = card, error = coral)) { FinanceApp(launch.value) { launch.value = null } }
         }
-    }
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if(isFinanceLaunch(intent)) { addRequested=isFinanceAddLaunch(intent); showFinance=true }
-    }
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("showFinance",showFinance)
-        outState.putBoolean("addRequested",addRequested)
-        super.onSaveInstanceState(outState)
     }
 }
 
-@Composable private fun FinanceApp(addRequested:Boolean,onAddConsumed:()->Unit,onWorkspace:()->Unit) {
+@Composable internal fun FinanceApp(launchRequest: String? = null, onLaunchHandled: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("privacy", Context.MODE_PRIVATE) }
     val store = remember { Store(context) }
-    val rows by store.dao.records().collectAsState(initial=emptyList())
-    val accounts by store.dao.accounts().collectAsState(initial=emptyList())
+    val rows by store.dao.records().collectAsState(initial = emptyList())
+    val accounts by store.dao.accounts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var hidden by remember { mutableStateOf(prefs.getBoolean("hidden",true)) }
-    var enabled by remember { mutableStateOf(prefs.getBoolean("smsEnabled",false)) }
+    val snack = remember { SnackbarHostState() }
+    var hidden by remember { mutableStateOf(prefs.getBoolean("hidden", true)) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("smsEnabled", false)) }
+    var cal by remember { mutableStateOf(if (prefs.getString("calendar", "G") == "E") Cal.ETHIOPIAN else Cal.GREGORIAN) }
+    var period by remember { mutableStateOf<Period>(Period.Month(0)) }
     var tab by remember { mutableStateOf("Home") }
+    var moneyView by remember { mutableStateOf("Transactions") }
+    var signIn by remember { mutableStateOf(false) }
+    var quickAdd by remember { mutableStateOf(false) }
+    var addGoal by remember { mutableStateOf(false) }
+    var addTask by remember { mutableStateOf(false) }
+    var addReminder by remember { mutableStateOf(false) }
+    var syncOn by remember { mutableStateOf(prefs.getBoolean("syncFinance", true)) }
+    var lastSync by remember { mutableStateOf(prefs.getLong("lastSync", 0L)) }
+    val user by remember { Cloud.userFlow(context) }.collectAsState(initial = Cloud.auth(context).currentUser)
+    val cloud = remember(user?.uid) { user?.let { CloudStore(context, it.uid).also { s -> s.start() } } }
+    DisposableEffect(cloud) { onDispose { cloud?.stop() } }
+    val tasks by (cloud?.tasks ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Task>()) }).collectAsState()
+    val goals by (cloud?.goals ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Goal>()) }).collectAsState()
+    val reminders by (cloud?.reminders ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Reminder>()) }).collectAsState()
+    val webTx by (cloud?.webTransactions ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<WebTx>()) }).collectAsState()
+    val balances = remember(rows, accounts) { accounts.associate { it.name to balance(it, rows) } }
+    val deviceId = remember { prefs.getString("deviceId", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() } }
+    val alarmManager = remember { context.getSystemService(android.app.AlarmManager::class.java) }
+    var exactAllowed by remember { mutableStateOf(android.os.Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()) }
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     var filter by remember { mutableStateOf("All") }
-    var period by remember { mutableStateOf("Today") }
     var query by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Record?>(null) }
     var manual by remember { mutableStateOf(false) }
     var accountDialog by remember { mutableStateOf(false) }
     var confirmExport by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(addRequested) { if(addRequested) { editing=null;manual=true;tab="Transactions";onAddConsumed() } }
+    val today = LocalDate.now()
+    val range = period.range(today, cal)
+    val inRange = remember(rows, range) { rows.within(range) }
+    val reviewCount = rows.count { it.kind == "REVIEW" }
+
+    fun say(msg: String) { scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(msg) } }
     val perms = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
     fun has(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     fun toggle() { hidden = !hidden; prefs.edit().putBoolean("hidden", hidden).apply() }
-    fun importHistory() { scope.launch { busy=true; try { notice = "Imported ${store.importSms()} new records." } catch (e: Exception) { notice = "Import unavailable. Check SMS permission and device settings." } finally { busy=false } } }
+    fun setCal(c: Cal) { cal = c; prefs.edit().putString("calendar", if (c == Cal.ETHIOPIAN) "E" else "G").apply() }
+    fun importHistory() { scope.launch { busy = true; try { say("Imported ${store.importSms()} new records.") } catch (e: Exception) { say("Import unavailable. Check SMS permission and device settings.") } finally { busy = false } } }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         enabled = has(Manifest.permission.RECEIVE_SMS) || has(Manifest.permission.READ_SMS)
-        prefs.edit().putBoolean("smsEnabled",enabled).apply()
-        if (has(Manifest.permission.READ_SMS)) importHistory() else notice="SMS history permission was not granted."
+        prefs.edit().putBoolean("smsEnabled", enabled).apply()
+        if (has(Manifest.permission.READ_SMS)) importHistory() else say("SMS history permission was not granted.")
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
-            try { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv(rows)) } ?: error("No output") }; notice="CSV saved." }
-            catch (e: Exception) { notice="Export failed." }
+            try { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv(rows)) } ?: error("No output") }; say("CSV saved.") }
+            catch (e: Exception) { say("Export failed.") }
         }
     }
-    val nav = listOf("Home","Transactions","Analytics","Accounts")
-    val icons = listOf(Icons.Default.Home,Icons.Default.ReceiptLong,Icons.Default.BarChart,Icons.Default.AccountBalanceWallet)
-    Scaffold(containerColor=bg, topBar={
-        Surface(color=NexaSurface, shadowElevation=1.dp) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp, vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=onWorkspace){Icon(Icons.Default.ArrowBack,"Back to NEXA workspace",tint=NexaAccent)}
-                Image(painterResource(R.drawable.nexa_mark),"NEXA",Modifier.size(35.dp).clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.Fit)
-                Column(Modifier.padding(start=8.dp).weight(1f)) { Text("Budget",fontWeight=FontWeight.Black,fontSize=21.sp); Text("PRIVATE FINANCE",fontSize=9.sp,color=NexaAccent,fontWeight=FontWeight.Bold) }
-                IconButton(onClick={tab="Transactions"; period="All time"; filter="Review"}) { Icon(Icons.Default.Notifications, "Review messages",tint=muted) }
-                IconButton(onClick={settings=true}) { Icon(Icons.Default.Settings,"Settings",tint=muted) }
+    fun open(r: Record) { editing = r; manual = true }
+    fun goMoney(view: String) { tab = "Money"; moneyView = view }
+    fun askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    LaunchedEffect(launchRequest) {
+        when (launchRequest) { null -> {}; "add" -> { editing = null; manual = true }; "Money" -> goMoney("Transactions"); else -> tab = launchRequest }
+        if (launchRequest != null) onLaunchHandled()
+    }
+    // Phone notifications for every active reminder (cancelled when signed out)
+    LaunchedEffect(cloud, reminders) { ReminderAlarms.sync(context, if (cloud == null) emptyList() else reminders) }
+    // Bank transactions and balances → Nexa web
+    LaunchedEffect(cloud, rows, accounts, syncOn) {
+        if (cloud == null || !syncOn) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        runCatching { cloud.syncFinance(rows, accounts, deviceId) }.onSuccess { lastSync = System.currentTimeMillis(); prefs.edit().putLong("lastSync", lastSync).apply() }
+    }
+    // Savings goals linked to an account follow its balance
+    LaunchedEffect(goals, balances) {
+        goals.filter { it.linkedAccount != null }.forEach { g ->
+            val saved = goalSaved(g, balances)
+            if (kotlin.math.abs(saved - g.currentSavings) > 0.009) cloud?.setSavings(g, saved)
+        }
+    }
+    val periodBar: @Composable () -> Unit = { PeriodBar(period, cal, today) { period = it } }
+
+    fun androidx.compose.foundation.lazy.LazyListScope.moneyItems() {
+            when (moneyView) {
+                "Transactions" -> {
+                    item { periodBar() }
+                    item {
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search account, category or note") }, singleLine = true,
+                            leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(16.dp),
+                            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear") } },
+                            colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = card, focusedContainerColor = card, unfocusedBorderColor = line))
+                    }
+                    item {
+                        val kinds = listOf("All" to "All", "Income" to "Money in", "Expense" to "Money out", "Fees" to "Fees", "Transfer" to "Transfers", "Loans" to "Loans", "Review" to "Review")
+                        Chips(kinds.map { it.second }, kinds.first { it.first == filter }.second) { label -> filter = kinds.first { it.second == label }.first }
+                    }
+                    val visible = inRange.filter { r ->
+                        (when (filter) { "All" -> true; "Fees" -> r.fee + r.vat > 0; "Loans" -> r.kind == "LOAN" || r.kind == "REPAYMENT"; else -> r.kind.equals(filter, true) }) &&
+                            (query.isBlank() || listOf(r.account, r.category, r.note, r.kind).any { it.contains(query, true) })
+                    }
+                    item { SummaryStrip(summary(visible), visible.size, hidden) { confirmExport = true } }
+                    if (visible.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "Nothing here", "No transactions match this period and filter.", if (period != Period.All) "Show all time" else null) { period = Period.All } }
+                    visible.groupBy { localDate(it.date) }.forEach { (day, records) ->
+                        item(key = "h$day") { DayHeader(day, today, summary(records), hidden) }
+                        item(key = "d$day") { Panel(Modifier, 8.dp) { records.forEach { TxRow(it, hidden, showDate = false) { open(it) } } } }
+                    }
+                    val pairs = transferPairs(rows.map { TransferCandidate(it.id, it.account, Kind.valueOf(it.kind), it.amount, it.date) })
+                    if (pairs.isNotEmpty()) {
+                        item { SectionHeader("Possible own-account transfers") }
+                        item {
+                            Panel {
+                                pairs.forEach { (a, b) ->
+                                    val x = rows.first { it.id == a }; val y = rows.first { it.id == b }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.SwapHoriz, null, tint = muted)
+                                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                            Text("${x.account} → ${y.account}", fontWeight = FontWeight.Medium)
+                                            Text("${etb(x.amount, hidden)} · ${gFmt(localDate(x.date), "MMM d, h:mm a")}", color = muted, fontSize = 12.sp)
+                                        }
+                                        FilledTonalButton(onClick = { scope.launch { store.pair(a, b) } }) { Text("Confirm") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "Analytics" -> {
+                    item { periodBar() }
+                    val s = summary(inRange)
+                    item {
+                        GradientCard {
+                            Text("Net cash flow", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
+                            Text((if (s.income - s.spending < 0) "−" else "") + etb(kotlin.math.abs(s.income - s.spending), hidden), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Pill(if (s.income >= s.spending) "Positive cash flow" else "Spent more than received")
+                                Pill("${inRange.count { it.kind != "REVIEW" }} records")
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                HeroStat("Money in", etb(s.income, hidden), Icons.Default.SouthWest, Modifier.weight(1f))
+                                HeroStat("Money out", etb(s.spending, hidden), Icons.Default.NorthEast, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    item {
+                        val days = range.daysElapsed(today, rows.minOfOrNull { localDate(it.date) })
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatTile("Spent per day", etb(s.spending / days, hidden), Icons.Default.CalendarToday, peach, Modifier.weight(1f))
+                            StatTile("Fees & VAT", etb(s.fees, hidden), Icons.Default.Percent, sand, Modifier.weight(1f))
+                        }
+                    }
+                    item { MonthBars(rows, today, cal, period, hidden) { period = Period.Month(it) } }
+                    item { CategoryPanel("Where your money goes", inRange.filter { it.kind == "EXPENSE" }, hidden, true) }
+                    item { CategoryPanel("Where your money comes from", inRange.filter { it.kind == "INCOME" }, hidden, false) }
+                    item {
+                        Panel {
+                            Text("Biggest expenses", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            val biggest = inRange.filter { it.kind == "EXPENSE" }.sortedByDescending { it.amount }.take(5)
+                            if (biggest.isEmpty()) Text("No expenses in this period", color = muted)
+                            biggest.forEach { TxRow(it, hidden) { open(it) } }
+                        }
+                    }
+                    item {
+                        Panel(Modifier, 6.dp) {
+                            listOf(Triple("Fees & VAT", "Fees", Icons.Default.Percent), Triple("Loans", "Loans", Icons.Default.AccountBalance), Triple("Own-account transfers", "Transfer", Icons.Default.SwapHoriz)).forEach { (label, f, ic) ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { filter = f; moneyView = "Transactions" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(ic, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(20.dp)); Text(label, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
+                                }
+                            }
+                        }
+                    }
+                }
+                "Accounts" -> {
+                    val total = accounts.sumOf { balance(it, rows) }
+                    item { BalanceHero(total, accounts.size, hidden, "All accounts") { toggle() } }
+                    item { periodBar() }
+                    item { SectionHeader("Your accounts", "+ Add bank") { accountDialog = true } }
+                    if (accounts.isEmpty()) item { EmptyState(Icons.Default.AccountBalance, "No accounts yet", "Accounts appear automatically after a recognized transaction, or add one yourself. All 32 Ethiopian banks and wallets are supported.", "Add a bank") { accountDialog = true } }
+                    items(accounts.size) { i ->
+                        val a = accounts[i]; val b = balance(a, rows); val ar = rows.filter { it.account == a.name }
+                        AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
+                    }
+                }
+            }
+    }
+    val nav = listOf("Home", "Money", "Goals", "Tasks", "Reminders")
+    val icons = listOf(Icons.Default.Home, Icons.Default.AccountBalanceWallet, Icons.Default.Flag, Icons.Default.TaskAlt, Icons.Default.NotificationsActive)
+    Scaffold(containerColor = bg, snackbarHost = { SnackbarHost(snack) }, topBar = {
+        Surface(color = bg) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF4F46E5), violet))), contentAlignment = Alignment.Center) {
+                    Text("N", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(if (tab == "Home") greeting() else tab, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink)
+                    Text(dual(System.currentTimeMillis()), fontSize = 12.sp, color = muted)
+                }
+                IconButton(onClick = { goMoney("Transactions"); period = Period.All; filter = "Review" }) {
+                    BadgedBox(badge = { if (reviewCount > 0) Badge(containerColor = coral) { Text(if (reviewCount > 99) "99+" else "$reviewCount") } }) {
+                        Icon(Icons.Default.NotificationsNone, "Review messages", tint = ink)
+                    }
+                }
+                IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Settings", tint = ink) }
             }
         }
-    }, bottomBar={
-        NavigationBar(containerColor=NexaSurface) { nav.forEachIndexed { i,n -> NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(icons[i],n)},label={Text(n,fontSize=11.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=lilac,selectedIconColor=NexaAccent,selectedTextColor=NexaAccent,unselectedIconColor=muted,unselectedTextColor=muted)) } }
-    }, floatingActionButton={FloatingActionButton(onClick={editing=null;manual=true},containerColor=NexaPrimary,contentColor=Color.White,shape=CircleShape) { Icon(Icons.Default.Add,"Add transaction",Modifier.size(30.dp)) }}) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            when(tab) {
+    }, bottomBar = {
+        NavigationBar(containerColor = card, tonalElevation = 0.dp) {
+            nav.forEachIndexed { i, n ->
+                NavigationBarItem(selected = tab == n, onClick = { tab = n }, icon = { Icon(icons[i], n) }, label = { Text(n, fontSize = 11.sp) },
+                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color(0xFF2D245B), selectedIconColor = Color(0xFFC4B5FD), selectedTextColor = Color(0xFFC4B5FD), unselectedIconColor = muted, unselectedTextColor = muted))
+            }
+        }
+    }, floatingActionButton = {
+        if (!(tab == "Money" && moneyView == "Analytics")) ExtendedFloatingActionButton(onClick = {
+            when (tab) {
+                "Home" -> quickAdd = true
+                "Goals" -> if (cloud == null) signIn = true else addGoal = true
+                "Tasks" -> if (cloud == null) signIn = true else addTask = true
+                "Reminders" -> if (cloud == null) signIn = true else { askNotifications(); addReminder = true }
+                else -> { editing = null; manual = true }
+            }
+        }, containerColor = deep, contentColor = Color.White,
+            shape = RoundedCornerShape(18.dp), icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add", fontWeight = FontWeight.SemiBold) })
+    }) { padding ->
+        when (tab) {
+            "Goals" -> { GoalsScreen(padding, cloud, goals, balances, hidden, signIn = { signIn = true }, add = { addGoal = true }); return@Scaffold }
+            "Tasks" -> { TasksScreen(padding, cloud, tasks, signIn = { signIn = true }, add = { addTask = true }); return@Scaffold }
+            "Reminders" -> {
+                RemindersScreen(padding, cloud, reminders, exactAllowed, allowExact = {
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
+                }, signIn = { signIn = true }, add = { askNotifications(); addReminder = true })
+                return@Scaffold
+            }
+        }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = green, trackColor = mint) }
+            when (tab) {
                 "Home" -> {
-                    Hero("Total balance",etb(accounts.sumOf { balance(it,rows) },hidden),dual(System.currentTimeMillis()),"${accounts.size} accounts",toggle={toggle()})
-                    Row(verticalAlignment=Alignment.CenterVertically) { Title("Accounts",Modifier.weight(1f)); TextButton(onClick={tab="Accounts"}) { Text("See all") } }
-                    if(accounts.isEmpty()) Panel { Text("No accounts yet"); Text("Import SMS or add an account to get started.",color=muted); Button(onClick={settings=true}) { Text("Set up SMS") } }
-                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(10.dp)) { accounts.forEach { a -> Panel(Modifier.width(180.dp)) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) { BankLogo(a.name,35.dp); Text(a.name,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.weight(1f)) }; Text(etb(balance(a,rows),hidden),fontSize=20.sp,fontWeight=FontWeight.Bold); Text("Local balance",color=muted,fontSize=12.sp) } } }
-                    rows.filter { it.kind=="LOAN" && it.due!=null }.minByOrNull { it.due!! }?.let { r -> Panel { Text("Loan · ${r.account}",fontWeight=FontWeight.Bold); Text("Due ${dual(r.due!!)}"); Text(etb(r.amount,hidden)) } }
-                    val s=summary(recent(rows))
-                    TilePair("Money in",etb(s.income,hidden),mint,"Money out",etb(s.spending,hidden),peach)
-                    val all=summary(rows)
-                    TilePair("Fees & VAT",etb(s.fees,hidden),sand,"To repay",etb((all.borrowed-all.repaid).coerceAtLeast(0),hidden),lilac)
-                    Text("Last 30 days · loan balance is all time",color=muted,fontSize=12.sp)
-                    Title("Recent transactions")
-                    Panel { if(rows.isEmpty()) Text("No transactions yet",color=muted) else rows.take(5).forEach { TxRow(it,hidden){editing=it;manual=true} } }
+                    item { HomeBalanceCard(accounts.sumOf { balance(it, rows) }, accounts.size, rows, webTx, cal, hidden) { toggle() } }
+                    if (cloud == null) item {
+                        Surface(Modifier.fillMaxWidth().clickable { signIn = true }, shape = RoundedCornerShape(20.dp), color = card, border = BorderStroke(1.dp, Color(0x337C3AED))) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Sync, null, tint = violetLight)
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text("Sign in to Nexa", fontWeight = FontWeight.SemiBold); Text("Bring in your goals, tasks and reminders from Nexa web", color = muted, fontSize = 12.sp)
+                                }
+                                Icon(Icons.Default.ChevronRight, null, tint = muted)
+                            }
+                        }
+                    } else {
+                        item { TodayPanel(tasks, reminders, onToggle = { cloud.toggleTask(it) }, openTasks = { tab = "Tasks" }, openReminders = { tab = "Reminders" }) }
+                        if (goals.any { it.status != "completed" }) {
+                            item { SectionHeader("Goals", "See all") { tab = "Goals" } }
+                            item { GoalsStrip(goals, balances, hidden) { tab = "Goals" } }
+                        }
+                    }
+                    item { SectionHeader("Accounts", "See all") { goMoney("Accounts") } }
+                    item {
+                        if (accounts.isEmpty()) EmptyState(Icons.Default.AccountBalance, "No accounts yet", "Import your SMS history or add a bank to get started.", "Set up SMS") { settings = true }
+                        else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(accounts.size) { i -> MiniAccountCard(accounts[i], balance(accounts[i], rows), i, hidden) { goMoney("Accounts") } }
+                        }
+                    }
+                    rows.filter { it.kind == "LOAN" && it.due != null && it.due >= System.currentTimeMillis() - 86400000 }.minByOrNull { it.due!! }?.let { r ->
+                        item { LoanDueCard(r, hidden) { open(r) } }
+                    }
+                    item { SectionHeader("Recent", "See all") { goMoney("Transactions"); filter = "All" } }
+                    item {
+                        Panel(Modifier, 8.dp) {
+                            if (rows.isEmpty()) Text("No transactions yet.", color = muted, modifier = Modifier.padding(12.dp))
+                            else rows.take(5).forEach { TxRow(it, hidden) { open(it) } }
+                        }
+                    }
                 }
-                "Transactions" -> {
-                    Title("Transactions")
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Choice(period,listOf("Today","Last 30 days","This Ethiopian month","All time")) { period=it }
-                        Spacer(Modifier.weight(1f)); IconButton(onClick={confirmExport=true}) { Icon(Icons.Default.FileDownload,"Export CSV") }
+                "Money" -> {
+                    item {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf("Transactions", "Analytics", "Accounts").forEachIndexed { i, v ->
+                                SegmentedButton(selected = moneyView == v, onClick = { moneyView = v }, shape = SegmentedButtonDefaults.itemShape(i, 3),
+                                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(v, fontSize = 13.sp) }
+                            }
+                        }
                     }
-                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Search account, category or note")},singleLine=true,leadingIcon={Icon(Icons.Default.Search,null)})
-                    val selected=periodRows(rows,period); val s=summary(selected)
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Mini("IN",etb(s.income,hidden),green); Mini("OUT",etb(s.spending,hidden),ink); Mini("FEES",etb(s.fees,hidden),ink) }
-                    Chips(listOf("All","Income","Expense","Fees","Transfer","Loans","Review"),filter){filter=it}
-                    val visible=selected.filter { r ->
-                        (when(filter) {"All"->true;"Fees"->r.fee+r.vat>0;"Loans"->r.kind=="LOAN"||r.kind=="REPAYMENT";else->r.kind.equals(filter,true)}) &&
-                            (query.isBlank() || listOf(r.account,r.category,r.note,r.kind).any { it.contains(query,true) })
-                    }
-                    Panel { if(visible.isEmpty()) Text("No matching transactions.",color=muted)
-                        visible.groupBy { dual(it.date) }.forEach { (date, records) -> Text(date.uppercase(),fontSize=11.sp,color=muted,fontWeight=FontWeight.Bold); records.forEach { TxRow(it,hidden){editing=it;manual=true} } } }
-                    val pairs=transferPairs(rows.map { TransferCandidate(it.id,it.account,Kind.valueOf(it.kind),it.amount,it.date) })
-                    if(pairs.isNotEmpty()) { Title("Possible own-account transfers"); Panel { pairs.forEach { (a,b)-> val x=rows.first { it.id==a }; val y=rows.first { it.id==b }; Text("${x.account} → ${y.account} · ${etb(x.amount,hidden)}"); TextButton(onClick={scope.launch { store.pair(a,b) }}) { Text("Confirm own transfer") } } } }
+                    moneyItems()
                 }
-                "Analytics" -> Analytics(rows,hidden) { filter=it; period="All time"; tab="Transactions" }
-                "Accounts" -> {
-                    Title("Accounts")
-                    val total=accounts.sumOf { balance(it,rows) }
-                    Hero("All accounts",etb(total,hidden),"${accounts.size} accounts · local data","",toggle={toggle()})
-                    Row(verticalAlignment=Alignment.CenterVertically) { Title("Your accounts",Modifier.weight(1f)); TextButton(onClick={accountDialog=true}) { Text("+ Add bank") } }
-                    Text("All 32 Ethiopian banks · wallets · custom banks",color=muted,fontSize=12.sp)
-                    if(accounts.isEmpty()) Panel {
-                        Text("Your accounts will appear here automatically after a recognized transaction.")
-                        TextButton(onClick={accountDialog=true}) { Text("Choose a bank or add a new one") }
+            }
+        }
+    }
+
+    if (settings) SettingsSheet(user?.email ?: user?.displayName, syncOn, lastSync,
+        onSignIn = { settings = false; signIn = true }, onSignOut = { Cloud.signOut(context); say("Signed out") },
+        onSync = { syncOn = it; prefs.edit().putBoolean("syncFinance", it).apply() }, hidden = hidden, cal = cal, enabled && has(Manifest.permission.RECEIVE_SMS), onClose = { settings = false }, onHide = { toggle() }, onCal = { setCal(it) },
+        onAllow = { permissions.launch(perms) },
+        onImport = { if (has(Manifest.permission.READ_SMS)) importHistory() else permissions.launch(perms) },
+        onDisable = { enabled = false; prefs.edit().putBoolean("smsEnabled", false).apply(); say("Incoming capture disabled. Revoke SMS permissions in Android Settings if desired.") },
+        onBanks = { settings = false; goMoney("Accounts"); accountDialog = true },
+        onExport = { settings = false; confirmExport = true })
+    if (signIn) SignInSheet { signIn = false }
+    if (quickAdd) ModalBottomSheet(onDismissRequest = { quickAdd = false }, containerColor = card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            listOf(Triple("Transaction", Icons.Default.Payments, mint), Triple("Task", Icons.Default.TaskAlt, lilac), Triple("Reminder", Icons.Default.NotificationsActive, sand), Triple("Goal", Icons.Default.Flag, peach)).forEach { (label, ic, tint) ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(raised).clickable {
+                    quickAdd = false
+                    when (label) {
+                        "Transaction" -> { editing = null; manual = true }
+                        "Task" -> if (cloud == null) signIn = true else addTask = true
+                        "Reminder" -> if (cloud == null) signIn = true else { askNotifications(); addReminder = true }
+                        else -> if (cloud == null) signIn = true else addGoal = true
                     }
-                    accounts.forEachIndexed { i,a ->
-                        val b=balance(a,rows);val ar=rows.filter { it.account==a.name }; val s=summary(recent(ar))
-                        Panel {
-                            Box(Modifier.fillMaxWidth().height(4.dp).background(palette[i%palette.size]))
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) { BankLogo(a.name,52.dp); Column(Modifier.weight(1f)) { Text(a.name,fontWeight=FontWeight.Bold,fontSize=19.sp); Text(if(ar.any { it.balance!=null }) "● Latest SMS balance + later movements" else if(ar.none { it.kind!="REVIEW" }&&a.opened==0L) "No balance confirmed · review SMS" else "Estimated from records",color=muted,fontSize=12.sp) } }
-                            Text(etb(b,hidden),fontWeight=FontWeight.Bold,fontSize=27.sp)
-                            if(!hidden && total>0) LinearProgressIndicator(progress={ (b.toFloat()/total).coerceIn(0f,1f) },Modifier.fillMaxWidth(),color=palette[i%palette.size],trackColor=mint)
-                            TilePair("In",etb(s.income,hidden),mint,"Out",etb(s.spending,hidden),peach)
-                            val loan=summary(ar);TilePair("Fees",etb(s.fees,hidden),sand,"Owed",etb((loan.borrowed-loan.repaid).coerceAtLeast(0),hidden),lilac)
+                }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) { Icon(ic, null, tint = ink, modifier = Modifier.size(19.dp)) }
+                    Text("  $label", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = muted)
+                }
+            }
+        }
+    }
+    if (addGoal) AddGoalDialog(accounts.map { it.name }, onClose = { addGoal = false }) { t, d, c, col, date, target, saved, steps, linked ->
+        cloud?.addGoal(t, d, c, col, date, target, saved, steps, linked); addGoal = false; say("Goal added")
+    }
+    if (addTask) AddTaskDialog(onClose = { addTask = false }) { t, p, due -> cloud?.addTask(t, p, due); addTask = false }
+    if (addReminder) AddReminderDialog(onClose = { addReminder = false }) { t, note, date, time, repeat ->
+        cloud?.addReminder(t, note, date, time, repeat); addReminder = false
+        exactAllowed = android.os.Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
+        say("Reminder set for ${dayLabel(date)}${time?.let { " at $it" } ?: ""}")
+    }
+    if (manual) EditDialog(editing, accounts, onClose = { manual = false }, onSave = { r -> scope.launch { if (r.kind != "REVIEW") store.dao.add(Account(r.account)); store.dao.save(r); manual = false } },
+        onUnpair = { r -> scope.launch { store.unpair(r); manual = false } }, onDelete = { r -> scope.launch { if (r.pairedId != null) store.unpair(r); store.dao.remove(r.id); manual = false } })
+    if (accountDialog) AddAccountDialog(store.customBankNames(), { accountDialog = false }) { a, bank, sender ->
+        if (!store.registerBank(bank, sender)) false else {
+            scope.launch {
+                store.dao.add(a); accountDialog = false
+                say(if (sender.isNotBlank()) "Bank and SMS sender registered. Import history again to review earlier messages." else "Account added.")
+            }; true
+        }
+    }
+    if (confirmExport) AlertDialog(onDismissRequest = { confirmExport = false }, icon = { Icon(Icons.Default.FileDownload, null) }, title = { Text("Export all transactions?") },
+        text = { Text("The CSV contains unmasked financial values. Choose a device location you trust; NEXA does not upload it.") },
+        confirmButton = { Button(onClick = { confirmExport = false; export.launch("nexa-transactions.csv") }) { Text("Export") } },
+        dismissButton = { TextButton(onClick = { confirmExport = false }) { Text("Cancel") } })
+}
+
+private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
+
+// ---------- Period filter ----------
+@Composable internal fun PeriodBar(period: Period, cal: Cal, today: LocalDate, onChange: (Period) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val r = period.range(today, cal)
+    Surface(shape = RoundedCornerShape(22.dp), color = card, border = BorderStroke(1.dp, line)) {
+        Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val month = period as? Period.Month
+                IconButton(onClick = { onChange(Period.Month((month?.offset ?: 0) - 1)) }) { Icon(Icons.Default.ChevronLeft, "Previous month", tint = ink) }
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { picking = true }.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(period.title(today, cal), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ink)
+                    Text(r.describe(cal), fontSize = 12.sp, color = muted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+                }
+                IconButton(onClick = { onChange(Period.Month((month?.offset ?: -1) + 1)) }, enabled = month == null || month.offset < 0) {
+                    Icon(Icons.Default.ChevronRight, "Next month", tint = if (month == null || month.offset < 0) ink else line)
+                }
+            }
+            val presets = listOf<Pair<String, Period>>("This month" to Period.Month(0), "Last month" to Period.Month(-1), "This week" to Period.Week,
+                "Today" to Period.Today, "3 months" to Period.ThreeMonths, "This year" to Period.Year, "All time" to Period.All)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { (label, p) -> AppChip(label, period == p) { onChange(p) } }
+                AppChip("Custom", period is Period.Custom, Icons.Default.DateRange) { picking = true }
+            }
+        }
+    }
+    if (picking) {
+        val initial = period as? Period.Custom
+        val state = rememberDateRangePickerState(initialSelectedStartDateMillis = (initial?.start ?: r.start)?.let(::utcMillis),
+            initialSelectedEndDateMillis = (initial?.end ?: r.endExclusive?.minusDays(1))?.let(::utcMillis))
+        DatePickerDialog(onDismissRequest = { picking = false }, confirmButton = {
+            TextButton(enabled = state.selectedStartDateMillis != null, onClick = {
+                val s = utcDate(state.selectedStartDateMillis!!); val e = state.selectedEndDateMillis?.let(::utcDate) ?: s
+                onChange(Period.Custom(s, e)); picking = false
+            }) { Text("Apply") }
+        }, dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } }) {
+            DateRangePicker(state, Modifier.weight(1f), title = { Text("Choose a date range", Modifier.padding(start = 24.dp, top = 16.dp)) })
+        }
+    }
+}
+
+@Composable internal fun AppChip(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
+    FilterChip(selected, onClick, { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }, shape = RoundedCornerShape(12.dp),
+        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(16.dp)) } },
+        colors = FilterChipDefaults.filterChipColors(containerColor = raised, labelColor = ink, iconColor = muted, selectedContainerColor = deep, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White),
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = line, selectedBorderColor = Color.Transparent))
+}
+@Composable internal fun Chips(items: List<String>, selected: String, choose: (String) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items.forEach { AppChip(it, selected == it) { choose(it) } } }
+}
+
+// ---------- Building blocks ----------
+@Composable internal fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
+        if (action != null) TextButton(onClick = onAction) { Text(action, color = Color(0xFFA78BFA), fontWeight = FontWeight.SemiBold) }
+    }
+}
+@Composable internal fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = card, border = BorderStroke(1.dp, line)) {
+        Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(if (pad < 12.dp) 0.dp else 10.dp), content = content)
+    }
+}
+@Composable internal fun GradientCard(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF312E81), Color(0xFF4C1D95), Color(0xFF6B21A8))))) {
+        Box(Modifier.align(Alignment.TopEnd).offset(40.dp, (-50).dp).size(170.dp).clip(CircleShape).background(Color.White.copy(alpha = .07f)))
+        Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 40.dp).size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = .05f)))
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+@Composable internal fun Pill(text: String) {
+    Text(text, Modifier.clip(CircleShape).background(Color.White.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 5.dp), color = Color.White, fontSize = 12.sp)
+}
+@Composable internal fun HeroStat(label: String, value: String, icon: ImageVector, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = .15f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
+            Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+@Composable internal fun BalanceHero(total: Long, count: Int, hidden: Boolean, label: String = "Current balance", toggle: () -> Unit) {
+    GradientCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = toggle, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+                Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hidden) "Show amounts" else "Hide amounts", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(etb(total, hidden), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("$count ${if (count == 1) "account" else "accounts"}"); Pill("Stored on this phone") }
+    }
+}
+@Composable internal fun StatTile(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(color).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = ink, modifier = Modifier.size(17.dp)) }
+        Column {
+            Text(label, fontSize = 12.sp, color = muted, fontWeight = FontWeight.Medium)
+            Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+@Composable internal fun MoneyGrid(s: Summary, all: Summary, hidden: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Money in", etb(s.income, hidden), Icons.Default.SouthWest, mint, Modifier.weight(1f))
+            StatTile("Money out", etb(s.spending, hidden), Icons.Default.NorthEast, peach, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Fees & VAT", etb(s.fees, hidden), Icons.Default.Percent, sand, Modifier.weight(1f))
+            StatTile("Loan to repay", etb((all.borrowed - all.repaid).coerceAtLeast(0), hidden), Icons.Default.AccountBalance, lilac, Modifier.weight(1f))
+        }
+        Text("Loan to repay is all time; the rest follow the selected period.", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+@Composable internal fun SummaryStrip(s: Summary, count: Int, hidden: Boolean, onExport: () -> Unit) {
+    Panel(Modifier, 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("In", fontSize = 11.sp, color = muted); Text(etb(s.income, hidden), fontWeight = FontWeight.Bold, color = green, fontSize = 14.sp, maxLines = 1) }
+            Column(Modifier.weight(1f)) { Text("Out", fontSize = 11.sp, color = muted); Text(etb(s.spending, hidden), fontWeight = FontWeight.Bold, color = coral, fontSize = 14.sp, maxLines = 1) }
+            Column(Modifier.weight(.6f)) { Text("Records", fontSize = 11.sp, color = muted); Text("$count", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+            IconButton(onClick = onExport) { Icon(Icons.Default.FileDownload, "Export CSV", tint = muted) }
+        }
+    }
+}
+@Composable internal fun DayHeader(day: LocalDate, today: LocalDate, s: Summary, hidden: Boolean) {
+    val name = when (day) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> gFmt(day, if (day.year == today.year) "EEE, MMM d" else "EEE, MMM d, yyyy") }
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Text(name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ink)
+        Text("  ${ethText(day)}", fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f))
+        val net = s.income - s.spending
+        if (s.income != 0L || s.spending != 0L) Text((if (net >= 0) "+" else "−") + etb(kotlin.math.abs(net), hidden), fontSize = 12.sp, color = if (net >= 0) green else muted, fontWeight = FontWeight.SemiBold)
+    }
+}
+@Composable internal fun TxRow(r: Record, hidden: Boolean, showDate: Boolean = true, edit: () -> Unit) {
+    val k = kindStyle(r.kind)
+    val title = when { r.kind == "REVIEW" || r.kind == "TRANSFER" -> k.label; r.category != "Other" -> r.category; else -> k.label }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = edit).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (bankLogoKey(r.account) != null) Box {
+            Avatar(r.account, muted, 42)
+            Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(20.dp).clip(CircleShape).background(card).padding(2.dp).clip(CircleShape).background(k.back), contentAlignment = Alignment.Center) {
+                Icon(k.icon, null, tint = k.tint, modifier = Modifier.size(11.dp))
+            }
+        } else Box(Modifier.size(42.dp).clip(CircleShape).background(k.back), contentAlignment = Alignment.Center) { Icon(k.icon, null, tint = k.tint, modifier = Modifier.size(19.dp)) }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${Instant.ofEpochMilli(r.date).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (showDate) "MMM d, h:mm a" else "h:mm a", Locale.ENGLISH))} · ${r.account}",
+                color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.note.isNotBlank() && r.kind != "REVIEW") Text(r.note, color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (r.kind != "REVIEW") Text(k.sign + etb(r.amount, hidden), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = when (r.kind) { "INCOME", "LOAN" -> green; else -> ink })
+            else Text("Review", fontSize = 12.sp, color = amber, fontWeight = FontWeight.SemiBold)
+            if (r.fee + r.vat > 0) Text("Fee ${etb(r.fee + r.vat, hidden)}", fontSize = 11.sp, color = muted)
+        }
+    }
+}
+@Composable internal fun EmptyState(icon: ImageVector, title: String, body: String, action: String?, onAction: () -> Unit) {
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(54.dp).clip(CircleShape).background(mint), contentAlignment = Alignment.Center) { Icon(icon, null, tint = green) }
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(body, color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            if (action != null) FilledTonalButton(onClick = onAction) { Text(action) }
+        }
+    }
+}
+internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlank() && it[0].isLetter() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "B" }
+@Composable internal fun Avatar(name: String, color: Color, size: Int = 40) {
+    val context = LocalContext.current
+    val key = remember(name) { bankLogoKey(name) }
+    val logo = remember(key) { if (key == null) 0 else context.resources.getIdentifier("bank_$key", "drawable", context.packageName) }
+    val shape = RoundedCornerShape((size / 3.3f).dp)
+    if (logo != 0) {
+        Box(Modifier.size(size.dp).clip(shape).background(Color.White), contentAlignment = Alignment.Center) {
+            Image(painterResource(logo), name, Modifier.fillMaxSize().padding((size * 0.1f).dp), contentScale = ContentScale.Fit)
+        }
+    } else {
+        Box(Modifier.size(size.dp).clip(shape).background(color.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+            Text(initials(name), color = color, fontWeight = FontWeight.Black, fontSize = (size / 2.8).sp)
+        }
+    }
+}
+@Composable internal fun MiniAccountCard(a: Account, b: Long, i: Int, hidden: Boolean, onClick: () -> Unit) {
+    Surface(Modifier.width(176.dp).clickable(onClick = onClick), shape = RoundedCornerShape(22.dp), color = card, border = BorderStroke(1.dp, line)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Avatar(a.name, palette[i % palette.size], 36)
+            Column {
+                Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(etb(b, hidden), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+@Composable internal fun LoanDueCard(r: Record, hidden: Boolean, onClick: () -> Unit) {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), localDate(r.due!!))
+    Surface(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(22.dp), color = card, border = BorderStroke(1.dp, Color(0x336366F1))) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(raised), contentAlignment = Alignment.Center) { Icon(Icons.Default.Event, null, tint = indigo) }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text("Loan due · ${gFmt(localDate(r.due), "MMM d")}", fontWeight = FontWeight.SemiBold)
+                Text(r.account, fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(etb(r.amount, hidden), fontWeight = FontWeight.Bold)
+                Text(when { days < 0 -> "Overdue"; days == 0L -> "Today"; else -> "in $days days" }, fontSize = 12.sp, color = if (days <= 3) coral else muted)
+            }
+        }
+    }
+}
+@Composable internal fun AccountCard(a: Account, b: Long, total: Long, ar: List<Record>, s: Summary, all: Summary, i: Int, hidden: Boolean, periodName: String) {
+    val color = palette[i % palette.size]
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(a.name, color, 44)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(a.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (ar.any { it.balance != null }) "Latest SMS balance + later movements" else if (ar.none { it.kind != "REVIEW" } && a.opened == 0L) "No balance confirmed · review SMS" else "Estimated from records",
+                    color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(etb(b, hidden), fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+        if (!hidden && total > 0) LinearProgressIndicator(progress = { (b.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = color, trackColor = bg, strokeCap = StrokeCap.Round, drawStopIndicator = {})
+        Text(periodName, fontSize = 11.sp, color = muted, fontWeight = FontWeight.SemiBold)
+        Surface(shape = RoundedCornerShape(16.dp), color = bg) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                listOf(Triple("Money in", etb(s.income, hidden), green), Triple("Money out", etb(s.spending, hidden), coral), Triple("Fees & VAT", etb(s.fees, hidden), muted),
+                    Triple("Loan owed (all time)", etb((all.borrowed - all.repaid).coerceAtLeast(0), hidden), indigo)).forEach { (l, v, c) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Text(l, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp, color = muted)
+                        Text(v, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Analytics ----------
+@Composable internal fun MonthBars(all: List<Record>, today: LocalDate, cal: Cal, period: Period, hidden: Boolean, pick: (Int) -> Unit) {
+    val buckets = (-5..0).map { o -> Triple(o, monthTitle(today, cal, o, short = true), summary(all.within(Period.Month(o).range(today, cal)))) }
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Month by month", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(green)); Text(" In  ", fontSize = 12.sp, color = muted)
+            Box(Modifier.size(8.dp).clip(CircleShape).background(palette[1])); Text(" Out", fontSize = 12.sp, color = muted)
+        }
+        Text("Tap a month to open it", fontSize = 12.sp, color = muted)
+        if (hidden) Text("Chart hidden for privacy", color = muted) else {
+            val max = buckets.maxOf { maxOf(it.third.income, it.third.spending) }.coerceAtLeast(1)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                buckets.forEach { (o, m, b) ->
+                    val sel = period == Period.Month(o)
+                    Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (sel) bg else Color.Transparent).clickable { pick(o) }.padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.height(120.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Box(Modifier.width(11.dp).height((b.income.toFloat() / max * 116).coerceAtLeast(3f).dp).clip(RoundedCornerShape(6.dp)).background(green))
+                            Box(Modifier.width(11.dp).height((b.spending.toFloat() / max * 116).coerceAtLeast(3f).dp).clip(RoundedCornerShape(6.dp)).background(palette[1]))
+                        }
+                        Text(m, fontSize = 11.sp, color = if (sel) ink else muted, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+@Composable internal fun CategoryPanel(title: String, rows: List<Record>, hidden: Boolean, donut: Boolean) {
+    val data = rows.groupBy { it.category }.mapValues { it.value.sumOf { r -> r.amount } }.entries.sortedByDescending { it.value }
+    val total = data.sumOf { it.value }.coerceAtLeast(1)
+    Panel {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (data.isEmpty()) Text("Nothing in this period", color = muted)
+        else {
+            if (donut && !hidden) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize().padding(10.dp)) {
+                        var angle = -90f
+                        data.forEachIndexed { i, d -> val sweep = d.value.toFloat() / total * 360; drawArc(palette[i % palette.size], angle + 1f, (sweep - 2f).coerceAtLeast(0.5f), false, style = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Butt)); angle += sweep }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${data.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("categories", fontSize = 10.sp, color = muted) }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    data.take(5).forEachIndexed { i, d ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(palette[i % palette.size]))
+                            Text("  ${d.key}", fontSize = 12.sp, modifier = Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis); Text("  ${d.value * 100 / total}%", fontSize = 12.sp, color = muted)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(76.dp))
-        }
-    }
-    if(settings) AlertDialog(onDismissRequest={settings=false},title={Text("Privacy & SMS")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Text("NEXA reads SMS only with your permission. Transaction fields stay in local storage. OTPs and message bodies are not saved. No internet permission.")
-            TextButton(onClick={settings=false;tab="Accounts";accountDialog=true}) {Text("Manage banks / register a sender")}
-            Row(verticalAlignment=Alignment.CenterVertically){Text("Hide amounts",Modifier.weight(1f));Switch(hidden,{toggle()})}
-            Text("SMS capture: ${if(enabled && has(Manifest.permission.RECEIVE_SMS)) "enabled" else "off"}")
-            Button(onClick={permissions.launch(perms)}) { Text("Allow SMS & import history") }
-            OutlinedButton(onClick={if(has(Manifest.permission.READ_SMS)) importHistory() else permissions.launch(perms)}) { Text("Import history again") }
-            TextButton(onClick={enabled=false;prefs.edit().putBoolean("smsEnabled",false).apply();notice="Incoming capture disabled. Revoke SMS permissions in Android Settings if desired."}) {Text("Disable incoming capture")}
-        }
-    },confirmButton={TextButton(onClick={settings=false}){Text("Done")}})
-    if(manual) EditDialog(editing,accounts,onClose={manual=false},onSave={r->scope.launch { if(r.kind!="REVIEW")store.dao.add(Account(r.account)); store.dao.save(r);manual=false }},
-        onUnpair={r->scope.launch{store.unpair(r);manual=false}},onDelete={r->scope.launch{if(r.pairedId!=null)store.unpair(r);store.dao.remove(r.id);manual=false}})
-    if(accountDialog) AddAccountDialog(store.customBankNames(),{accountDialog=false}) { a,bank,sender ->
-        if(!store.registerBank(bank,sender)) false else {
-            scope.launch { store.dao.add(a);accountDialog=false
-                notice=if(sender.isNotBlank()) "Bank and SMS sender registered. Import history again to review previously unrecognized messages." else "Account added."
-            }; true
-        }
-    }
-    if(confirmExport) AlertDialog(onDismissRequest={confirmExport=false},title={Text("Export all transactions?")},text={Text("CSV contains unmasked financial values. Choose a device location you trust; NEXA does not upload it.")},confirmButton={Button(onClick={confirmExport=false;export.launch("nexa-transactions.csv")}) {Text("Export")}},dismissButton={TextButton(onClick={confirmExport=false}){Text("Cancel")}})
-    if(notice.isNotEmpty()) AlertDialog(onDismissRequest={notice=""},title={Text("NEXA")},text={Text(notice)},confirmButton={TextButton(onClick={notice=""}){Text("OK")}})
-}
-
-@Composable private fun Title(s:String, modifier:Modifier=Modifier) = Text(s,modifier,fontSize=25.sp,fontWeight=FontWeight.Bold)
-@Composable private fun Panel(modifier:Modifier=Modifier, content:@Composable ColumnScope.()->Unit) {
-    Surface(modifier=modifier.fillMaxWidth(),shape=RoundedCornerShape(25.dp),color=NexaSurface,border=BorderStroke(1.dp,Color.White.copy(alpha=.075f))) {
-        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
-    }
-}
-@Composable private fun Hero(label:String,amount:String,sub:String,footer:String,toggle:(()->Unit)?=null) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(Brush.linearGradient(listOf(Color(0xFF27205B),Color(0xFF5B218F))))) {
-        Box(Modifier.align(Alignment.TopEnd).offset(30.dp,(-35).dp).size(165.dp).clip(CircleShape).background(Color.White.copy(alpha=.09f)))
-        Column(Modifier.padding(23.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-            Text(sub,Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).padding(10.dp),color=Color.White,fontSize=13.sp)
-            Row(verticalAlignment=Alignment.CenterVertically){Text(label,color=Color.White.copy(alpha=.9f));if(toggle!=null)IconButton(onClick=toggle){Icon(Icons.Default.Visibility,"Toggle privacy",tint=Color.White)}}
-            Text(amount,fontSize=32.sp,fontWeight=FontWeight.ExtraBold,color=Color.White)
-            if(footer.isNotBlank())Text(footer,color=Color.White.copy(alpha=.85f))
-        }
-    }
-}
-@Composable private fun Mini(label:String,value:String,color:Color) { Column { Text(label,fontSize=11.sp,color=muted,fontWeight=FontWeight.Bold);Text(value,fontSize=15.sp,fontWeight=FontWeight.Bold,color=color) } }
-@Composable private fun TilePair(a:String,av:String,ac:Color,b:String,bv:String,bc:Color) {
-    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){ Tile(a,av,ac,Modifier.weight(1f));Tile(b,bv,bc,Modifier.weight(1f)) }
-}
-@Composable private fun Tile(label:String,value:String,color:Color,modifier:Modifier) {
-    Column(modifier.clip(RoundedCornerShape(23.dp)).background(color).padding(15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(label,fontWeight=FontWeight.SemiBold,color=dark,fontSize=13.sp);Text(value,fontSize=17.sp,fontWeight=FontWeight.Bold)
-    }
-}
-@Composable private fun Chips(items:List<String>,selected:String,choose:(String)->Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){items.forEach{FilterChip(selected==it,{choose(it)},{Text(it)})}}
-}
-@Composable private fun Choice(selected:String,items:List<String>,choose:(String)->Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box { TextButton(onClick={open=true}) {Text(selected);Icon(Icons.Default.ArrowDropDown,null)};DropdownMenu(open,{open=false}){items.forEach { DropdownMenuItem(text={Text(it)},onClick={choose(it);open=false}) } } }
-}
-@Composable private fun TxRow(r:Record,hidden:Boolean,edit:()->Unit){
-    val label=when(r.kind){"INCOME"->"Money received";"EXPENSE"->"Money sent";"LOAN"->"Loan received";"REPAYMENT"->"Loan repayment";"TRANSFER"->"Own-account transfer";else->"Needs review"}
-    val sign=when(r.kind){"INCOME","LOAN"->"+";"EXPENSE","REPAYMENT"->"−";else->""}
-    Row(Modifier.fillMaxWidth().clickable(onClick=edit).padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-        BankLogo(r.account,36.dp); Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)){Text(label,fontWeight=FontWeight.Medium);Text("${r.account} · ${Instant.ofEpochMilli(r.date).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a"))}",color=muted,fontSize=12.sp);if(r.note.isNotBlank())Text(r.note,color=muted,fontSize=11.sp)}
-        Column(horizontalAlignment=Alignment.End){if(r.kind!="REVIEW")Text(sign+etb(r.amount,hidden),fontWeight=FontWeight.Bold,color=if(r.kind=="INCOME")green else ink);if(r.fee+r.vat>0)Text("Fee ${etb(r.fee,hidden)} · VAT ${etb(r.vat,hidden)}",fontSize=10.sp,color=muted)}
-    };HorizontalDivider(color=Color.White.copy(alpha=.07f))
-}
-
-@Composable private fun Analytics(all:List<Record>,hidden:Boolean,go:(String)->Unit) {
-    var period by remember { mutableStateOf("This Ethiopian month") }
-    Title("Analytics")
-    Chips(listOf("This Ethiopian month","Previous month","3 months","6 months","All time"),period){period=it}
-    val rows=periodRows(all,period);val s=summary(rows)
-    Hero("Net · $period",etb(s.income-s.spending,hidden),if(s.income>=s.spending)"Positive cash flow" else "Spent more than received","In ${etb(s.income,hidden)}  ·  Out ${etb(s.spending,hidden)}")
-    val days=when(period){"This Ethiopian month"->eth(System.currentTimeMillis()).get(5);"Previous month"->30;"3 months"->90;"6 months"->180;else->if(rows.isEmpty())1 else ((System.currentTimeMillis()-rows.minOf{it.date})/86400000+1).toInt().coerceAtLeast(1)}
-    TilePair("Per day",etb(s.spending/days,hidden),peach,"Fees & VAT",etb(s.fees,hidden),sand)
-    TilePair("Records",rows.size.toString(),mint,"Borrowed",etb(s.borrowed,hidden),lilac)
-    Panel { Text("Month by month",fontWeight=FontWeight.Bold,fontSize=19.sp)
-        val buckets=(5 downTo 0).map { back -> val e=eth(System.currentTimeMillis());e.add(2,-back);months[e.get(2)] to summary(all.filter { val d=eth(it.date);d.get(1)==e.get(1)&&d.get(2)==e.get(2) }) }
-        Text("● In     ● Out",color=muted)
-        if(hidden) Text("Chart hidden for privacy",color=muted) else {
-            val max=buckets.maxOf { maxOf(it.second.income,it.second.spending) }.coerceAtLeast(1)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.Bottom){
-                buckets.forEach{ (m,b)->Column(horizontalAlignment=Alignment.CenterHorizontally){Row(Modifier.height(110.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    Box(Modifier.width(12.dp).height((b.income.toFloat()/max*105).dp).clip(RoundedCornerShape(4.dp)).background(green))
-                    Box(Modifier.width(12.dp).height((b.spending.toFloat()/max*105).dp).clip(RoundedCornerShape(4.dp)).background(palette[1]))
-                };Text(m.take(3),fontSize=11.sp,color=muted)}}
+            data.forEachIndexed { i, d ->
+                Row(Modifier.fillMaxWidth()) { Text(d.key, Modifier.weight(1f), fontSize = 14.sp); Text(etb(d.value, hidden), fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+                if (!hidden) LinearProgressIndicator(progress = { d.value.toFloat() / total }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = palette[i % palette.size], trackColor = bg, strokeCap = StrokeCap.Round, drawStopIndicator = {})
             }
         }
     }
-    CategoryPanel("Where your money goes",rows.filter{it.kind=="EXPENSE"},hidden,true)
-    CategoryPanel("Where your money comes from",rows.filter{it.kind=="INCOME"},hidden,false)
-    Panel { Text("Biggest expenses",fontWeight=FontWeight.Bold,fontSize=19.sp)
-        val biggest=rows.filter { it.kind=="EXPENSE" }.sortedByDescending{it.amount}.take(5)
-        if(biggest.isEmpty())Text("No expenses yet",color=muted)
-        biggest.forEach{TxRow(it,hidden){go("Expense")}}
-    }
-    Title("More")
-    Panel {
-        listOf("Fees & VAT" to "Fees","Loans" to "Loans","Own-account transfers" to "Transfer").forEach { (label,f) ->
-            Row(Modifier.fillMaxWidth().clickable { go(f) }.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Icon(Icons.Default.ChevronRight,null,tint=muted)}
-        }
-    }
 }
-@Composable private fun CategoryPanel(title:String,rows:List<Record>,hidden:Boolean,donut:Boolean) {
-    val data=rows.groupBy{it.category}.mapValues{it.value.sumOf{r->r.amount}}.entries.sortedByDescending{it.value}
-    val total=data.sumOf{it.value}.coerceAtLeast(1)
-    Panel {
-        Text(title,fontSize=19.sp,fontWeight=FontWeight.Bold)
-        if(data.isEmpty())Text("No records yet",color=muted)
-        else {
-            if(donut&&!hidden) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.size(130.dp),contentAlignment=Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize().padding(10.dp)) {
-                        var angle=-90f
-                        data.forEachIndexed{i,d->val sweep=d.value.toFloat()/total*360;drawArc(palette[i%palette.size],angle,sweep,false,style=Stroke(width=22.dp.toPx()));angle+=sweep}
+
+// ---------- Settings ----------
+@Composable internal fun SettingsSheet(account: String?, syncOn: Boolean, lastSync: Long, onSignIn: () -> Unit, onSignOut: () -> Unit, onSync: (Boolean) -> Unit,
+                                      hidden: Boolean, cal: Cal, capturing: Boolean, onClose: () -> Unit, onHide: () -> Unit, onCal: (Cal) -> Unit,
+                                      onAllow: () -> Unit, onImport: () -> Unit, onDisable: () -> Unit, onBanks: () -> Unit, onExport: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            SettingGroup("Nexa account") {
+                if (account == null) {
+                    Text("Sign in with your Nexa web account to sync goals, tasks, reminders and bank transactions.", fontSize = 13.sp, color = muted)
+                    Button(onClick = onSignIn, Modifier.fillMaxWidth()) { Text("Sign in") }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AccountCircle, null, tint = violetLight)
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Text(account, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("Synced with Nexa web", fontSize = 12.sp, color = muted) }
+                        TextButton(onClick = onSignOut) { Text("Sign out", color = coral) }
                     }
-                    Text("Spent",fontSize=12.sp,color=muted)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Send bank transactions to Nexa web", fontWeight = FontWeight.Medium)
+                            Text(if (!syncOn) "Off: bank records stay on this phone" else if (lastSync > 0) "Last synced " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(lastSync)) else "Waiting for first sync",
+                                fontSize = 12.sp, color = muted)
+                        }
+                        Switch(syncOn, onSync)
+                    }
                 }
-                Column { data.take(6).forEachIndexed{i,d->Text("● ${d.key}  ${d.value*100/total}%",fontSize=12.sp,color=palette[i%palette.size])} }
             }
-            data.forEachIndexed { i,d ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(d.key);Text(etb(d.value,hidden),fontWeight=FontWeight.SemiBold)}
-                if(!hidden) LinearProgressIndicator(progress={d.value.toFloat()/total},modifier=Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),color=palette[i%palette.size],trackColor=bg)
+            SettingGroup("Months") {
+                Text("Months always start on day 1 of the calendar you choose.", fontSize = 13.sp, color = muted)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(Cal.GREGORIAN to "Gregorian", Cal.ETHIOPIAN to "Ethiopian").forEachIndexed { i, (c, l) ->
+                        SegmentedButton(selected = cal == c, onClick = { onCal(c) }, shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                    }
+                }
+            }
+            SettingGroup("Privacy") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Hide amounts", fontWeight = FontWeight.Medium); Text("Masks balances and charts", fontSize = 12.sp, color = muted) }
+                    Switch(hidden, { onHide() })
+                }
+                Text("NEXA reads SMS only with your permission. OTPs and message bodies are never saved. When you're signed in and sync is on, transaction amounts, accounts and balances are saved to your Nexa account.", fontSize = 12.sp, color = muted)
+            }
+            SettingGroup("SMS capture") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (capturing) green else muted))
+                    Text(if (capturing) "  Capturing new bank SMS" else "  Off", fontWeight = FontWeight.Medium)
+                }
+                Button(onClick = onAllow, Modifier.fillMaxWidth()) { Text("Allow SMS & import history") }
+                OutlinedButton(onClick = onImport, Modifier.fillMaxWidth()) { Text("Import history again") }
+                if (capturing) TextButton(onClick = onDisable) { Text("Disable incoming capture", color = coral) }
+            }
+            SettingGroup("Data") {
+                SettingLink(Icons.Default.AccountBalance, "Manage banks & SMS senders", onBanks)
+                SettingLink(Icons.Default.FileDownload, "Export all transactions (CSV)", onExport)
             }
         }
     }
 }
-@Composable private fun EditDialog(old:Record?,accounts:List<Account>,onClose:()->Unit,onSave:(Record)->Unit,onUnpair:(Record)->Unit,onDelete:(Record)->Unit) {
+@Composable internal fun SettingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = muted, letterSpacing = 1.sp)
+        Surface(shape = RoundedCornerShape(18.dp), color = bg) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content) }
+    }
+}
+@Composable internal fun SettingLink(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(20.dp)); Text(text, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
+    }
+}
+
+// ---------- Dialogs ----------
+@Composable internal fun EditDialog(old: Record?, accounts: List<Account>, onClose: () -> Unit, onSave: (Record) -> Unit, onUnpair: (Record) -> Unit, onDelete: (Record) -> Unit) {
     var account by remember { mutableStateOf(old?.account ?: accounts.firstOrNull()?.name.orEmpty()) }
-    var kind by remember { mutableStateOf(old?.kind?.takeUnless{it=="REVIEW"} ?: "EXPENSE") }
-    var amount by remember { mutableStateOf(old?.amount?.let{BigDecimal.valueOf(it,2).toPlainString()}.orEmpty()) }
-    var fee by remember { mutableStateOf(old?.fee?.let{BigDecimal.valueOf(it,2).toPlainString()} ?: "0") }
-    var vat by remember { mutableStateOf(old?.vat?.let{BigDecimal.valueOf(it,2).toPlainString()} ?: "0") }
+    var kind by remember { mutableStateOf(old?.kind?.takeUnless { it == "REVIEW" || it == "TRANSFER" } ?: "EXPENSE") }
+    var amount by remember { mutableStateOf(old?.amount?.takeIf { it > 0 }?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()) }
+    var fee by remember { mutableStateOf(old?.fee?.takeIf { it > 0 }?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()) }
+    var vat by remember { mutableStateOf(old?.vat?.takeIf { it > 0 }?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()) }
     var category by remember { mutableStateOf(old?.category ?: "Other") }
     var note by remember { mutableStateOf(old?.note.orEmpty()) }
-    val zone=ZoneId.systemDefault()
-    var date by remember { mutableStateOf(Instant.ofEpochMilli(old?.date ?: System.currentTimeMillis()).atZone(zone).toLocalDate().toString()) }
-    var due by remember { mutableStateOf(old?.due?.let{Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString()}.orEmpty()) }
+    val zone = ZoneId.systemDefault()
+    var date by remember { mutableStateOf(Instant.ofEpochMilli(old?.date ?: System.currentTimeMillis()).atZone(zone).toLocalDate()) }
+    var due by remember { mutableStateOf(old?.due?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }) }
     var error by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest=onClose,title={Text(if(old==null)"Add transaction" else "Edit transaction")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            if(old?.pairedId!=null){
+    var pickDate by remember { mutableStateOf<String?>(null) }
+    var accountMenu by remember { mutableStateOf(false) }
+    val money = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text(if (old == null) "Add transaction" else "Edit transaction", fontWeight = FontWeight.Bold) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (old?.pairedId != null) {
                 Text("This entry belongs to a confirmed own-account transfer. Undo the pairing before editing.")
-                TextButton(onClick={onUnpair(old)}){Text("Undo transfer")}
+                OutlinedButton(onClick = { onUnpair(old) }) { Text("Undo transfer") }
             } else {
-                if(accounts.isNotEmpty())Choice(account.ifBlank{"Choose account"},accounts.map{it.name}){account=it}
-                OutlinedTextField(account,{account=it},label={Text("Account")},singleLine=true)
-                Choice(kind,listOf("INCOME","EXPENSE","LOAN","REPAYMENT","REVIEW")){kind=it}
-                OutlinedTextField(amount,{amount=it},label={Text("Amount (ETB)")},singleLine=true)
-                OutlinedTextField(fee,{fee=it},label={Text("Fee (ETB)")},singleLine=true)
-                OutlinedTextField(vat,{vat=it},label={Text("VAT (ETB)")},singleLine=true)
-                Choice(category,listOf("People","Food & drink","Cash withdrawal","Shopping","Transfer","Airtime & data","Utilities","Loans","Other")){category=it}
-                OutlinedTextField(note,{note=it},label={Text("Note")})
-                OutlinedTextField(date,{date=it},label={Text("Gregorian date YYYY-MM-DD")},singleLine=true)
-                if(kind=="LOAN")OutlinedTextField(due,{due=it},label={Text("Due date YYYY-MM-DD (optional)")},singleLine=true)
+                Chips(listOf("Money out", "Money in", "Loan", "Repayment", "Review"),
+                    when (kind) { "INCOME" -> "Money in"; "LOAN" -> "Loan"; "REPAYMENT" -> "Repayment"; "REVIEW" -> "Review"; else -> "Money out" }) {
+                    kind = when (it) { "Money in" -> "INCOME"; "Loan" -> "LOAN"; "Repayment" -> "REPAYMENT"; "Review" -> "REVIEW"; else -> "EXPENSE" }
+                }
+                OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Amount") }, prefix = { Text("ETB ") }, singleLine = true, keyboardOptions = money,
+                    textStyle = LocalTextStyle.current.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold))
+                Box {
+                    OutlinedTextField(account, { account = it }, Modifier.fillMaxWidth(), label = { Text("Account") }, singleLine = true,
+                        trailingIcon = { if (accounts.isNotEmpty()) IconButton(onClick = { accountMenu = true }) { Icon(Icons.Default.ArrowDropDown, "Choose account") } })
+                    DropdownMenu(accountMenu, { accountMenu = false }) { accounts.forEach { a -> DropdownMenuItem(text = { Text(a.name) }, onClick = { account = a.name; accountMenu = false }) } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(fee, { fee = it }, Modifier.weight(1f), label = { Text("Fee") }, placeholder = { Text("0") }, singleLine = true, keyboardOptions = money)
+                    OutlinedTextField(vat, { vat = it }, Modifier.weight(1f), label = { Text("VAT") }, placeholder = { Text("0") }, singleLine = true, keyboardOptions = money)
+                }
+                Text("Category", fontSize = 12.sp, color = muted)
+                Chips(listOf("People", "Food & drink", "Cash withdrawal", "Shopping", "Transfer", "Airtime & data", "Utilities", "Loans", "Other"), category) { category = it }
+                OutlinedButton(onClick = { pickDate = "date" }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Default.CalendarToday, null, Modifier.size(18.dp)); Text("  ${gFmt(date, "EEE, MMM d, yyyy")} · ${ethText(date)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (kind == "LOAN") Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { pickDate = "due" }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Default.Event, null, Modifier.size(18.dp)); Text("  " + (due?.let { "Due ${gFmt(it, "MMM d, yyyy")}" } ?: "Add due date (optional)"))
+                    }
+                    if (due != null) IconButton(onClick = { due = null }) { Icon(Icons.Default.Close, "Remove due date") }
+                }
+                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Note") })
             }
-            if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-            if(old!=null)TextButton(onClick={deleting=true}){Text("Delete record",color=MaterialTheme.colorScheme.error)}
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            if (old != null) TextButton(onClick = { deleting = true }) { Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error); Text(" Delete record", color = MaterialTheme.colorScheme.error) }
         }
-    },confirmButton={
-        if(old?.pairedId==null)Button(onClick={
-            val a=parseMoney(amount);val f=parseMoney(fee);val v=parseMoney(vat)
-            val d=runCatching{LocalDate.parse(date)}.getOrNull()
-            val dd=runCatching{LocalDate.parse(due).atStartOfDay(zone).toInstant().toEpochMilli()}.getOrNull()
-            if(account.isBlank() || a==null || f==null || v==null || (a==0L&&kind!="REVIEW") || d==null || (kind=="LOAN" && due.isNotBlank() && dd==null))error="Check account, positive amount, fees and dates."
+    }, confirmButton = {
+        if (old?.pairedId == null) Button(onClick = {
+            val a = parseMoney(amount.ifBlank { "0" }); val f = parseMoney(fee.ifBlank { "0" }); val v = parseMoney(vat.ifBlank { "0" })
+            if (account.isBlank() || a == null || f == null || v == null || (a == 0L && kind != "REVIEW")) error = "Check the account, a positive amount, and fees."
             else {
-                val base=old ?: Record(account=account,kind=kind,amount=a)
-                val timestamp=if(d==Instant.ofEpochMilli(base.date).atZone(zone).toLocalDate())base.date else d.atStartOfDay(zone).toInstant().toEpochMilli()
-                onSave(base.copy(account=account.trim(),kind=kind,amount=a,fee=f,vat=v,category=category,note=note,date=timestamp,due=if(kind=="LOAN")dd else null,balance=if(old!=null&&old.account==account&&old.date==timestamp)old.balance else null))
+                val base = old ?: Record(account = account, kind = kind, amount = a)
+                val timestamp = if (date == Instant.ofEpochMilli(base.date).atZone(zone).toLocalDate()) base.date else date.atStartOfDay(zone).toInstant().toEpochMilli()
+                val dd = due?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+                onSave(base.copy(account = account.trim(), kind = kind, amount = a, fee = f, vat = v, category = category, note = note, date = timestamp,
+                    due = if (kind == "LOAN") dd else null, balance = if (old != null && old.account == account && old.date == timestamp) old.balance else null))
             }
-        }){Text("Save")}
-    },dismissButton={TextButton(onClick=onClose){Text("Cancel")}})
-    if(deleting&&old!=null)AlertDialog(onDismissRequest={deleting=false},title={Text("Delete this record?")},text={Text("This removes it from NEXA, not from your SMS inbox.")},confirmButton={TextButton(onClick={onDelete(old)}){Text("Delete")}},dismissButton={TextButton(onClick={deleting=false}){Text("Cancel")}})
+        }) { Text("Save") }
+    }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+    pickDate?.let { which ->
+        val state = rememberDatePickerState(initialSelectedDateMillis = utcMillis(if (which == "due") due ?: LocalDate.now().plusMonths(1) else date))
+        DatePickerDialog(onDismissRequest = { pickDate = null }, confirmButton = {
+            TextButton(onClick = { state.selectedDateMillis?.let { ms -> if (which == "due") due = utcDate(ms) else date = utcDate(ms) }; pickDate = null }) { Text("OK") }
+        }, dismissButton = { TextButton(onClick = { pickDate = null }) { Text("Cancel") } }) { DatePicker(state) }
+    }
+    if (deleting && old != null) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete this record?") }, text = { Text("This removes it from NEXA, not from your SMS inbox.") },
+        confirmButton = { TextButton(onClick = { onDelete(old) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
-@Composable private fun AddAccountDialog(custom:Set<String>,close:()->Unit,save:(Account,String,String)->Boolean) {
+@Composable internal fun AddAccountDialog(custom: Set<String>, close: () -> Unit, save: (Account, String, String) -> Boolean) {
     val choices = remember(custom) { (BankDirectory.all.map { it.name } + custom).distinct().sorted() }
-    var name by remember{mutableStateOf("")};var opening by remember{mutableStateOf("")}
-    var suffix by remember{mutableStateOf("")};var sender by remember{mutableStateOf("")}
-    var search by remember{mutableStateOf("")};var customMode by remember{mutableStateOf(false)}
-    var error by remember{mutableStateOf("")}
-    AlertDialog(onDismissRequest=close,title={Text("Add bank or wallet")},text={Column(
-        Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Chips(listOf("Bank directory","New custom bank"),if(customMode)"New custom bank" else "Bank directory"){
-            customMode=it=="New custom bank";name="";error=""
-        }
-        if(customMode) OutlinedTextField(name,{name=it},label={Text("New institution name")},singleLine=true)
-        else {
-            OutlinedTextField(search,{search=it},label={Text("Search 32 banks and wallets")},singleLine=true)
-            Text(if(name.isBlank())"Choose an institution" else "Selected: $name",fontWeight=FontWeight.SemiBold,color=green)
-            val found=choices.filter { it.contains(search,true) || BankDirectory.find(search)?.name==it }
-            if(found.isEmpty()) Text("No matching bank. Select New custom bank to register it.",color=muted)
-            Column(Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())) {
-                found.forEach { bank -> Row(Modifier.fillMaxWidth().clickable { name=bank }.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                RadioButton(selected=name==bank,onClick={name=bank});BankLogo(bank,35.dp);Spacer(Modifier.width(9.dp));Text(bank,modifier=Modifier.weight(1f))
-                } }
+    var name by remember { mutableStateOf("") }; var opening by remember { mutableStateOf("") }
+    var suffix by remember { mutableStateOf("") }; var sender by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }; var customMode by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = close, containerColor = raised, title = { Text("Add bank or wallet", fontWeight = FontWeight.Bold) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Directory", "New bank").forEachIndexed { i, l ->
+                    SegmentedButton(selected = customMode == (i == 1), onClick = { customMode = i == 1; name = ""; error = "" }, shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                }
             }
+            if (customMode) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("New institution name") }, singleLine = true)
+            else {
+                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search banks and wallets") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) })
+                val found = choices.filter { it.contains(search, true) || BankDirectory.find(search)?.name == it }
+                if (found.isEmpty()) Text("No match. Switch to New bank to register it.", color = muted, fontSize = 13.sp)
+                Surface(shape = RoundedCornerShape(14.dp), color = bg) {
+                    Column(Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState()).padding(4.dp)) {
+                        found.forEachIndexed { i, bank ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (name == bank) mint else Color.Transparent).clickable { name = bank }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(bank, palette[i % palette.size], 28); Text(bank, Modifier.weight(1f).padding(start = 10.dp), fontSize = 14.sp)
+                                if (name == bank) Icon(Icons.Default.Check, null, tint = green, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(suffix, { suffix = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Last 3–4 account digits (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(sender, { sender = it }, Modifier.fillMaxWidth(), label = { Text("Exact SMS sender ID (optional)") }, singleLine = true,
+                supportingText = { Text("Only from a genuine bank SMS. Future messages from it are parsed on the phone.") })
+            OutlinedTextField(opening, { opening = it }, Modifier.fillMaxWidth(), label = { Text("Opening balance (optional)") }, prefix = { Text("ETB ") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                supportingText = { Text("Leave blank to calculate from history.") })
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         }
-        OutlinedTextField(suffix,{suffix=it.take(4)},label={Text("Account last 3–4 digits (optional)")},singleLine=true)
-        OutlinedTextField(sender,{sender=it},label={Text("Exact SMS sender ID (optional)")},singleLine=true)
-        Text("Use sender ID only if verified from a genuine bank SMS. Future messages from that sender will be parsed locally.",color=muted,fontSize=12.sp)
-        OutlinedTextField(opening,{opening=it},label={Text("Opening balance ETB (optional)")},singleLine=true)
-        Text("Leave balance blank to calculate from history.",color=muted,fontSize=12.sp)
-        if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
-    }},confirmButton={Button(enabled=name.isNotBlank() && (opening.isBlank()||parseMoney(opening)!=null) &&
-            (suffix.isBlank()||(suffix.length in 3..4&&suffix.all{it.isDigit()})),onClick={
-        val bank=BankDirectory.find(name)?.name ?: choices.firstOrNull { it.equals(name.trim(),true) } ?: name.trim()
-        val account=bank+if(suffix.isBlank())"" else " ($suffix)"
-        if(!save(Account(account,parseMoney(opening)?:0,if(opening.isBlank())0 else System.currentTimeMillis()),bank,sender.trim()))
-            error="This sender ID is invalid or already assigned to another institution."
-    }){Text("Add / register")}},dismissButton={TextButton(onClick=close){Text("Cancel")}})
+    }, confirmButton = {
+        Button(enabled = name.isNotBlank() && (opening.isBlank() || parseMoney(opening) != null) && (suffix.isBlank() || suffix.length in 3..4), onClick = {
+            val bank = BankDirectory.find(name)?.name ?: choices.firstOrNull { it.equals(name.trim(), true) } ?: name.trim()
+            val account = bank + if (suffix.isBlank()) "" else " ($suffix)"
+            if (!save(Account(account, parseMoney(opening) ?: 0, if (opening.isBlank()) 0 else System.currentTimeMillis()), bank, sender.trim()))
+                error = "This sender ID is invalid or already assigned to another institution."
+        }) { Text("Add") }
+    }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

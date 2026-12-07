@@ -1,4 +1,35 @@
-# NEXA — Hybrid Android source (prototype 0.4)
+# NEXA — Android app (1.0)
+
+NEXA is now a full native app: bank SMS finance plus Goals, Tasks and Reminders from Nexa web, synced with the same account.
+
+## What's in 1.0
+- **Five tabs:** Home, Money, Goals, Tasks, Reminders. The + button adapts to the tab; on Home it offers Transaction, Task, Reminder or Goal.
+- **Home:** current balance (latest bank balances) with a Today / This month / Last month / All time switch for money in and out; today's tasks and reminders; goals; accounts; recent transactions.
+- **Money:** the SMS finance engine (transactions, analytics, accounts) with day-1 monthly periods in the Gregorian or Ethiopian calendar.
+- **Goals:** savings goals (ETB target, update saved amount, or follow a bank account's balance) and life goals with steps.
+- **Tasks:** Today / Upcoming / No date / Done, priority star, due dates.
+- **Reminders:** phone notifications at the set time (with a Done button), daily/weekly repeats, kept after restart.
+- **Sync:** sign in with email or Google (same Firebase project as https://nexa-mauve-pi.vercel.app). Goals, tasks and reminders sync both ways. Bank transactions and balances go to the web Budget (Settings → "Send bank transactions to Nexa web" can turn this off). Messages waiting for review are never sent.
+- The Chrome-tab launcher is gone; `nexa-finance://open` still opens the app from the web Budget button.
+
+## One-time setup for Google sign-in
+Android only shows the Google account picker to registered apps. In the Firebase console (project **shebacine**) → Project settings → Your apps → Add app → Android: package `com.nexa.finance`, SHA-1 `C7:2E:3A:66:70:B1:14:FA:23:22:6D:BF:26:AD:6B:75:2B:9F:F6:63`. Email sign-in works without this.
+
+All builds (local and CI) are signed with `signing/nexa.keystore`, a debug key kept in the repo so that SHA-1 never changes and updates install over each other. Use a separate private key before publishing anywhere.
+
+## Firestore rules
+`goals`, `tasks`, `reminders` and `transactions` use the existing per-user rules. To show account balances on the web, allow `financeAccounts` the same way:
+
+```
+match /financeAccounts/{id} {
+  allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+  allow create, update: if request.auth != null && request.resource.data.userId == request.auth.uid;
+}
+```
+
+---
+
+# Earlier notes (prototype 0.4)
 
 On launch, NEXA opens the existing online productivity workspace at https://nexa-mauve-pi.vercel.app/ in a system browser Custom Tab. The Budget tab, spending shortcut and Quick Add finance action open the native private finance view through a fixed, data-free Android intent; an offline launcher is available by returning from the browser. Google/Firebase login stays browser-owned. The Android package retains no INTERNET permission and shares no finance data or credentials with the browser. Existing manual web budget records remain available in the ordinary web app but are not read in Android workspace mode. AI receives no private finance data.
 
