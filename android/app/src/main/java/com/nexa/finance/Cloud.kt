@@ -225,7 +225,7 @@ class CloudStore(private val context: Context, val uid: String) {
             accounts.forEach { a ->
                 val own = records.filter { it.account == a.name && it.kind != "REVIEW" }
                 val id = "${safe(uid).take(12)}_${safe(a.name)}"; keep += id
-                acol.document(id).set(mapOf("name" to a.name, "balance" to money(balance(a, records)), "checkpoint" to own.any { it.balance != null },
+                acol.document(id).set(mapOf("name" to a.name, "balance" to money(balance(a, records)), "countInTotal" to a.countInTotal, "checkpoint" to own.any { it.balance != null },
                     "lastActivity" to own.maxOfOrNull { it.date }?.let { Instant.ofEpochMilli(it).toString() }, "currency" to "ETB", "userId" to uid, "updatedAt" to now())).await()
             }
             old.documents.filter { it.id !in keep }.forEach { it.reference.delete().await() }

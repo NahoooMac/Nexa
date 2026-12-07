@@ -92,7 +92,9 @@ abstract class ExplicitTemplate(override val provider: String, private val alias
         val candidates = rules.mapNotNull { (k, label) -> principal(body, label)?.let { k to it } }
         val first = candidates.firstOrNull() ?: return null
         if (first.second <= 0 || (candidates.size > 1 && first.first !in setOf(Kind.LOAN, Kind.REPAYMENT))) return null
-        val account = Regex("(?i)\\b(?:account|wallet|a/c)\\s*(?:no\\.?|number|:)?\\s*([*xX]*[0-9]{3,})").find(body)?.groupValues?.get(1)?.takeLast(4).orEmpty()
+        // Your own account number only: "to account 1000…" / "from A/c …" belongs to the other person.
+        val account = Regex("(?i)(\\b(?:to|from|into|beneficiary|receiver|of)\\s+(?:the\\s+)?)?\\b(?:account|wallet|a/c)\\s*(?:no\\.?|number|:)?\\s*([0-9]*[*xX]*[0-9]{2,})")
+            .findAll(body).firstOrNull { it.groupValues[1].isEmpty() }?.groupValues?.get(2)?.takeLast(4).orEmpty()
         val ref = referenceOf(body)
         val category = when {
             body.contains("withdraw", true) -> "Cash withdrawal"

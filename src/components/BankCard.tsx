@@ -2,7 +2,7 @@ import { Nfc } from 'lucide-react';
 import { bankColor, bankKey, bankLogo, cardTextColor, WALLETS } from '../lib/banks';
 import { splitETB } from '../lib/money';
 
-export type FinanceAccount = { name: string; balance: number; lastActivity?: string | null };
+export type FinanceAccount = { name: string; balance: number; lastActivity?: string | null; countInTotal?: boolean };
 
 const initials = (name: string) => name.split(/[\s(]+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'B';
 const shade = (hex: string, amt: number) => {

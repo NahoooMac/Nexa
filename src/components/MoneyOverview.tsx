@@ -44,7 +44,8 @@ export default function MoneyOverview({ transactions }: { transactions: Tx[] }) 
   const moneyOut = scoped.filter(t => t.type === 'expense').reduce((a, t) => a + (Number(t.amount) || 0), 0)
     + scoped.filter(t => t.type !== 'expense').reduce((a, t) => a + (Number(t.fee) || 0), 0);
   const net = transactions.reduce((a, t) => a + (t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0), 0);
-  const total = accounts.length ? accounts.reduce((a, c) => a + c.balance, 0) : net;
+  // Accounts switched off on the phone ("Count in total") stay out, so a wallet isn't counted twice.
+  const total = accounts.length ? accounts.filter(c => c.countInTotal !== false).reduce((a, c) => a + c.balance, 0) : net;
   const { whole, cents } = splitETB(total);
   const latest = [...transactions].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
   const pick = (c: Choice) => { setChoice(c); localStorage.setItem('nexa-period', c); };

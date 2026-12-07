@@ -182,7 +182,8 @@ class MainActivity : ComponentActivity() {
     val range = period.range(today, cal)
     val inRange = remember(rows, range) { rows.within(range) }
     val reviewCount = remember(rows) { rows.count { it.kind == "REVIEW" } }
-    val totalBalance = remember(balances) { balances.values.sum() }
+    // Accounts switched off (a wallet showing money already counted elsewhere) stay out of the total.
+    val totalBalance = remember(balances, accounts) { accounts.filter { it.countInTotal }.sumOf { balances[it.name] ?: 0L } }
     val rowsByAccount = remember(rows) { rows.groupBy { it.account } }
     val byId = remember(rows) { rows.associateBy { it.id } }
     // Heavy list work is done once per change, not on every redraw.
@@ -238,6 +239,8 @@ class MainActivity : ComponentActivity() {
         }
         // 1.3: read the inbox again once so older messages get from/to, fees and balances with the new rules.
         if (has(Manifest.permission.READ_SMS)) { busy = true; store.refreshOnce("refresh130"); busy = false }
+        // 1.4: merge split accounts, remove double-saved messages, pair moves between your own accounts.
+        store.reconcileOnce("reconcile140").let { n -> if (n > 0) say("Fixed $n double-counted item${if (n == 1) "" else "s"}: repeated accounts, copies and own transfers") }
     }
     // Phone notifications for every active reminder (cancelled when signed out)
     LaunchedEffect(cloud, reminders) { ReminderAlarms.sync(context, if (cloud == null) emptyList() else reminders) }
@@ -352,7 +355,14 @@ class MainActivity : ComponentActivity() {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             BankCard(a, b, lastActivity[a.name], hidden, Modifier.fillMaxWidth())
                             AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
-                            TextButton(onClick = { fixing = a }) { Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Text("  Balance wrong? Correct it", color = limeText) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { fixing = a }) { Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Text("  Correct balance", color = limeText) }
+                                Spacer(Modifier.weight(1f))
+                                Text("Count in total", color = muted, fontSize = 13.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Switch(a.countInTotal, { on -> scope.launch { store.setCountInTotal(a, on)
+                                    say(if (on) "${a.name} is counted in your total" else "${a.name} left out of your total") } })
+                            }
                         }
                     }
                 }
