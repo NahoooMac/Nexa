@@ -117,7 +117,7 @@ export default function Layout() {
               className="w-9 h-9 rounded-full object-cover shadow-lg shadow-indigo-500/30"
             />
           ) : (
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-lg shadow-indigo-500/30 select-none">
+            <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-xs font-bold text-[#111111] shadow-lg shadow-indigo-500/30 select-none">
               {initials}
             </div>
           )}
@@ -206,48 +206,34 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      {/* ─── Quick Add FAB ────────────────────────────────────── */}
-      <button
-        id="quick-add-btn"
-        onClick={() => setIsQuickAddOpen(true)}
-        className="fixed bottom-[88px] right-5 w-14 h-14 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white shadow-lg shadow-indigo-500/40 animate-pulse-glow press-effect z-20"
-        aria-label="Quick add"
-      >
-        <Plus size={26} strokeWidth={2.5} />
-      </button>
-
       <QuickAddModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} />
 
       {/* ─── Bottom Navigation ───────────────────────────────── */}
-      <nav className="fixed bottom-0 w-full glass-panel px-6 pt-3 pb-5 flex justify-between items-center z-10 rounded-t-3xl">
-        {navItems.map((item) => item.path === '/budget' && isNativeWorkspace() ? (
-          <a key={item.name} href={FINANCE_INTENT} className="flex flex-col items-center gap-1 text-[var(--color-text-muted)] hover:text-[var(--color-primary)]" aria-label="Open private Budget">
-            <item.icon size={22} />
-            <span className="text-[9px] font-semibold">Budget</span>
-          </a>
-        ) : (
-          <NavLink
-            key={item.name}
-            to={item.path}
-            end={item.path === '/'}
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-1 transition-all duration-200 relative group ${
-                isActive ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <div className={`absolute -top-1 w-10 h-10 rounded-xl transition-all duration-300 ${isActive ? 'bg-indigo-500/15' : 'bg-transparent'}`} />
-                <item.icon size={22} className="relative z-10" />
-                <span className={`text-[9px] font-semibold relative z-10 transition-all ${isActive ? 'opacity-100' : 'opacity-60 group-hover:opacity-80'}`}>
-                  {item.name}
-                </span>
-                {isActive && <div className="w-1 h-1 rounded-full bg-[var(--color-primary)] absolute -bottom-1" />}
-              </>
-            )}
-          </NavLink>
-        ))}
+      <nav className="fixed bottom-0 w-full z-10">
+        <button id="quick-add-btn" onClick={() => setIsQuickAddOpen(true)} aria-label="Quick add"
+          className="absolute left-1/2 -translate-x-1/2 -top-7 w-[62px] h-[62px] rounded-full bg-[var(--color-primary)] text-[#111111] flex items-center justify-center shadow-lg shadow-black/40 press-effect z-20">
+          <Plus size={28} strokeWidth={2.5} />
+        </button>
+        <div className="bg-white grid grid-cols-5 items-stretch h-[68px] pb-[env(safe-area-inset-bottom)]">
+          {navItems.flatMap((item, i) => {
+            const cell = item.path === '/budget' && isNativeWorkspace() ? (
+              <a key={item.name} href={FINANCE_INTENT} className="flex flex-col items-center justify-center gap-0.5 text-[#6B6B6B]" aria-label="Open Budget">
+                <item.icon size={22} /><span className="text-[11px] font-medium">Budget</span>
+              </a>
+            ) : (
+              <NavLink key={item.name} to={item.path} end={item.path === '/'} className="relative flex flex-col items-center justify-center gap-0.5">
+                {({ isActive }) => (
+                  <>
+                    <span className={`absolute top-0 w-7 h-[3px] rounded-b ${isActive ? 'bg-[#1F3D24]' : 'bg-transparent'}`} />
+                    <item.icon size={22} className={isActive ? 'text-[#1F3D24]' : 'text-[#6B6B6B]'} />
+                    <span className={`text-[11px] ${isActive ? 'font-bold text-[#111111]' : 'font-medium text-[#6B6B6B]'}`}>{item.name}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+            return i === 2 ? [<span key="center" />, cell] : [cell];
+          })}
+        </div>
       </nav>
     </div>
   );

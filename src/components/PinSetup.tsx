@@ -144,7 +144,7 @@ export default function PinSetup({ mode, onClose }: PinSetupProps) {
             <p className="text-sm text-[var(--color-text-muted)] text-center">
               {mode === 'disable' ? 'Your PIN lock has been removed.' : 'Your app is now protected.'}
             </p>
-            <button onClick={onClose} className="mt-2 px-8 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold shadow-lg shadow-indigo-500/30">
+            <button onClick={onClose} className="mt-2 px-8 py-3 rounded-2xl bg-[var(--color-primary)] text-[#111111] font-bold shadow-lg shadow-indigo-500/30">
               Done
             </button>
           </div>
@@ -164,7 +164,7 @@ export default function PinSetup({ mode, onClose }: PinSetupProps) {
               (step === 'enter' && pin.length < 4) ||
               (step === 'confirm' && confirmPin.length < 4)
             }
-            className="w-full mt-8 py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
+            className="w-full mt-8 py-3.5 rounded-xl bg-[var(--color-primary)] text-[#111111] font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-[0.98]"
           >
             {mode === 'disable' ? 'Disable PIN' : step === 'enter' ? 'Next' : 'Confirm PIN'}
           </button>

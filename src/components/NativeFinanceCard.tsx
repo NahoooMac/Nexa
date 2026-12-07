@@ -24,7 +24,7 @@ export default function NativeFinanceCard() {
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {isAndroid && <a href={FINANCE_INTENT} className="inline-flex justify-center items-center gap-2 px-4 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl text-sm text-white font-bold">
+        {isAndroid && <a href={FINANCE_INTENT} className="inline-flex justify-center items-center gap-2 px-4 py-3 bg-[var(--color-primary)] rounded-2xl text-sm text-[#111111] font-bold">
           Open Budget <ArrowUpRight size={16} />
         </a>}
         <a href={FINANCE_REPOSITORY} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-purple-200 underline underline-offset-4">

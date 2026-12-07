@@ -97,7 +97,7 @@ export default function Tasks() {
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id as FilterTab)}
-            className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-white'}`}>
+            className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[#111111]'}`}>
             {tab.label}
           </button>
         ))}
@@ -165,7 +165,7 @@ export default function Tasks() {
                   {!task.completed && (
                     <button
                       onClick={() => navigate(`/focus/${task.id}`)}
-                      className="w-8 h-8 rounded-full bg-[var(--color-surface-hover)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-white hover:bg-[var(--color-primary)] transition-all opacity-0 group-hover:opacity-100"
+                      className="w-8 h-8 rounded-full bg-[var(--color-surface-hover)] flex items-center justify-center text-[var(--color-text-muted)] hover:text-[#111111] hover:bg-[var(--color-primary)] transition-all opacity-0 group-hover:opacity-100"
                       title="Start Focus Mode"
                     >
                       <Play size={13} fill="currentColor" />

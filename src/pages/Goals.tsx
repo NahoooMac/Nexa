@@ -429,7 +429,7 @@ function AddGoalModal({ onClose, onAdd }: { onClose: () => void; onAdd: (data: G
                 type="button"
                 disabled={step === 'basics' && !title.trim()}
                 onClick={() => setStep(step === 'basics' ? 'details' : 'milestones')}
-                className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-50"
+                className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-50"
               >
                 Next →
               </button>
@@ -437,7 +437,7 @@ function AddGoalModal({ onClose, onAdd }: { onClose: () => void; onAdd: (data: G
               <button
                 type="submit"
                 disabled={isLoading || !title.trim()}
-                className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60"
+                className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60"
               >
                 {isLoading ? 'Saving...' : '🎯 Create Goal'}
               </button>
@@ -755,7 +755,7 @@ export default function Goals() {
         </div>
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--color-primary)] text-[#111111] text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
         >
           <Plus size={14} /> New Goal
         </button>
@@ -769,8 +769,8 @@ export default function Goals() {
             onClick={() => setActiveTab(tab.id as FilterTab)}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${
               activeTab === tab.id
-                ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30'
-                : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-white'
+                ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30'
+                : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[#111111]'
             }`}
           >
             <tab.icon size={13} />
@@ -791,7 +791,7 @@ export default function Goals() {
               </div>
               <p className="font-semibold mb-1">No goals yet</p>
               <p className="text-xs text-[var(--color-text-muted)] mb-4">Set your first goal and start tracking progress</p>
-              <button onClick={() => setShowAddModal(true)} className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-white text-sm font-bold">
+              <button onClick={() => setShowAddModal(true)} className="px-4 py-2 rounded-xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold">
                 Create First Goal
               </button>
             </div>
@@ -901,7 +901,7 @@ export default function Goals() {
                     >
                       <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '10px', fontSize: '12px' }} itemStyle={{ color: '#fff' }} />
+                      <Tooltip contentStyle={{ backgroundColor: '#161616', borderColor: '#2c2c2c', borderRadius: '10px', fontSize: '12px' }} itemStyle={{ color: '#fff' }} />
                       <Bar dataKey="progress" fill="#6366f1" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

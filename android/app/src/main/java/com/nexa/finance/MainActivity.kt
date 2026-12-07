@@ -92,8 +92,8 @@ class MainActivity : ComponentActivity() {
         // Financial views never appear in screenshots or the recent-apps preview.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = violet, onPrimary = Color.White, primaryContainer = Color(0xFF2D245B),
-                onPrimaryContainer = ink, secondaryContainer = Color(0xFF2D245B), onSecondaryContainer = ink, background = bg, onBackground = ink,
+            MaterialTheme(colorScheme = darkColorScheme(primary = lime, onPrimary = onLime, primaryContainer = Color(0xFF2A3A12),
+                onPrimaryContainer = ink, secondaryContainer = Color(0xFF2A3A12), onSecondaryContainer = ink, background = bg, onBackground = ink,
                 surface = card, onSurface = ink, onSurfaceVariant = muted, outline = Color(0x33FFFFFF), outlineVariant = line,
                 surfaceContainerHighest = raised, surfaceContainerHigh = raised, surfaceContainer = raised, surfaceContainerLow = card, error = coral)) { FinanceApp(launch.value) { launch.value = null } }
         }
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     var period by remember { mutableStateOf<Period>(Period.Month(0)) }
     var tab by remember { mutableStateOf("Home") }
     var moneyView by remember { mutableStateOf("Transactions") }
+    var planView by remember { mutableStateOf("Tasks") }
     var signIn by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf(false) }
     var addGoal by remember { mutableStateOf(false) }
@@ -169,7 +170,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     LaunchedEffect(launchRequest) {
-        when (launchRequest) { null -> {}; "add" -> { editing = null; manual = true }; "Money" -> goMoney("Transactions"); else -> tab = launchRequest }
+        when (launchRequest) { null -> {}; "add" -> { editing = null; manual = true }; "Money" -> goMoney("Transactions"); "Reminders", "Tasks" -> { tab = "Plan"; planView = launchRequest }; else -> tab = launchRequest }
         if (launchRequest != null) onLaunchHandled()
     }
     // Phone notifications for every active reminder (cancelled when signed out)
@@ -189,6 +190,7 @@ class MainActivity : ComponentActivity() {
     }
     val periodBar: @Composable () -> Unit = { PeriodBar(period, cal, today) { period = it } }
 
+    val lastActivity = remember(rows) { rows.filter { it.kind != "REVIEW" }.groupBy { it.account }.mapValues { e -> e.value.maxOf { it.date } } }
     fun androidx.compose.foundation.lazy.LazyListScope.moneyItems() {
             when (moneyView) {
                 "Transactions" -> {
@@ -257,7 +259,7 @@ class MainActivity : ComponentActivity() {
                             StatTile("Fees & VAT", etb(s.fees, hidden), Icons.Default.Percent, sand, Modifier.weight(1f))
                         }
                     }
-                    item { MonthBars(rows, today, cal, period, hidden) { period = Period.Month(it) } }
+                    item { AnalyticsTrend(rows, today, cal, period, hidden) { period = Period.Month(it) } }
                     item { CategoryPanel("Where your money goes", inRange.filter { it.kind == "EXPENSE" }, hidden, true) }
                     item { CategoryPanel("Where your money comes from", inRange.filter { it.kind == "INCOME" }, hidden, false) }
                     item {
@@ -272,7 +274,7 @@ class MainActivity : ComponentActivity() {
                         Panel(Modifier, 6.dp) {
                             listOf(Triple("Fees & VAT", "Fees", Icons.Default.Percent), Triple("Loans", "Loans", Icons.Default.AccountBalance), Triple("Own-account transfers", "Transfer", Icons.Default.SwapHoriz)).forEach { (label, f, ic) ->
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { filter = f; moneyView = "Transactions" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(ic, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(20.dp)); Text(label, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
+                                    Icon(ic, null, tint = lime, modifier = Modifier.size(20.dp)); Text(label, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
                                 }
                             }
                         }
@@ -286,70 +288,94 @@ class MainActivity : ComponentActivity() {
                     if (accounts.isEmpty()) item { EmptyState(Icons.Default.AccountBalance, "No accounts yet", "Accounts appear automatically after a recognized transaction, or add one yourself. All 32 Ethiopian banks and wallets are supported.", "Add a bank") { accountDialog = true } }
                     items(accounts.size) { i ->
                         val a = accounts[i]; val b = balance(a, rows); val ar = rows.filter { it.account == a.name }
-                        AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BankCard(a, b, lastActivity[a.name], hidden, Modifier.fillMaxWidth())
+                            AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
+                        }
                     }
                 }
             }
     }
-    val nav = listOf("Home", "Money", "Goals", "Tasks", "Reminders")
-    val icons = listOf(Icons.Default.Home, Icons.Default.AccountBalanceWallet, Icons.Default.Flag, Icons.Default.TaskAlt, Icons.Default.NotificationsActive)
+    val firstName = user?.displayName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore('@') ?: "there"
+    fun centerAction() = when (tab) {
+        "Goals" -> if (cloud == null) signIn = true else addGoal = true
+        "Plan" -> if (cloud == null) signIn = true else if (planView == "Tasks") addTask = true else { askNotifications(); addReminder = true }
+        "Money" -> { editing = null; manual = true }
+        else -> quickAdd = true
+    }
     Scaffold(containerColor = bg, snackbarHost = { SnackbarHost(snack) }, topBar = {
         Surface(color = bg) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF4F46E5), violet))), contentAlignment = Alignment.Center) {
-                    Text("N", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    if (tab == "Home") {
+                        Text("${greeting()},", fontSize = 14.sp, color = muted)
+                        Text(firstName.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(if (tab == "Plan") "Plan" else tab, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = ink)
+                        Text(dual(System.currentTimeMillis()), fontSize = 12.sp, color = muted)
+                    }
                 }
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(if (tab == "Home") greeting() else tab, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ink)
-                    Text(dual(System.currentTimeMillis()), fontSize = 12.sp, color = muted)
-                }
-                IconButton(onClick = { goMoney("Transactions"); period = Period.All; filter = "Review" }) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(raised).clickable { goMoney("Transactions"); period = Period.All; filter = "Review" }, contentAlignment = Alignment.Center) {
                     BadgedBox(badge = { if (reviewCount > 0) Badge(containerColor = coral) { Text(if (reviewCount > 99) "99+" else "$reviewCount") } }) {
                         Icon(Icons.Default.NotificationsNone, "Review messages", tint = ink)
                     }
                 }
-                IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Settings", tint = ink) }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(44.dp).clip(CircleShape).background(raised).clickable { settings = true }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Tune, "Settings", tint = ink) }
             }
         }
     }, bottomBar = {
-        NavigationBar(containerColor = card, tonalElevation = 0.dp) {
-            nav.forEachIndexed { i, n ->
-                NavigationBarItem(selected = tab == n, onClick = { tab = n }, icon = { Icon(icons[i], n) }, label = { Text(n, fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(indicatorColor = Color(0xFF2D245B), selectedIconColor = Color(0xFFC4B5FD), selectedTextColor = Color(0xFFC4B5FD), unselectedIconColor = muted, unselectedTextColor = muted))
-            }
-        }
-    }, floatingActionButton = {
-        if (!(tab == "Money" && moneyView == "Analytics")) ExtendedFloatingActionButton(onClick = {
-            when (tab) {
-                "Home" -> quickAdd = true
-                "Goals" -> if (cloud == null) signIn = true else addGoal = true
-                "Tasks" -> if (cloud == null) signIn = true else addTask = true
-                "Reminders" -> if (cloud == null) signIn = true else { askNotifications(); addReminder = true }
-                else -> { editing = null; manual = true }
-            }
-        }, containerColor = deep, contentColor = Color.White,
-            shape = RoundedCornerShape(18.dp), icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add", fontWeight = FontWeight.SemiBold) })
+        NexaBottomBar(tab, onTab = { tab = it }, onCenter = { centerAction() })
     }) { padding ->
         when (tab) {
             "Goals" -> { GoalsScreen(padding, cloud, goals, balances, hidden, signIn = { signIn = true }, add = { addGoal = true }); return@Scaffold }
-            "Tasks" -> { TasksScreen(padding, cloud, tasks, signIn = { signIn = true }, add = { addTask = true }); return@Scaffold }
-            "Reminders" -> {
-                RemindersScreen(padding, cloud, reminders, exactAllowed, allowExact = {
-                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
-                }, signIn = { signIn = true }, add = { askNotifications(); addReminder = true })
+            "Plan" -> {
+                Column(Modifier.padding(padding).fillMaxSize()) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        listOf("Tasks", "Reminders").forEachIndexed { i, v ->
+                            SegmentedButton(selected = planView == v, onClick = { planView = v }, shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(v) }
+                        }
+                    }
+                    if (planView == "Tasks") TasksScreen(PaddingValues(0.dp), cloud, tasks, signIn = { signIn = true }, add = { addTask = true })
+                    else RemindersScreen(PaddingValues(0.dp), cloud, reminders, exactAllowed, allowExact = {
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
+                    }, signIn = { signIn = true }, add = { askNotifications(); addReminder = true })
+                }
                 return@Scaffold
             }
         }
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = green, trackColor = mint) }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = lime, trackColor = mint) }
             when (tab) {
                 "Home" -> {
-                    item { HomeBalanceCard(accounts.sumOf { balance(it, rows) }, accounts.size, rows, webTx, cal, hidden) { toggle() } }
+                    item { HomeBalance(accounts.sumOf { balance(it, rows) }, rows, webTx, cal, hidden) { toggle() } }
+                    item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ActionPill(Icons.Default.Add, "Add money") { editing = null; manual = true }
+                            ActionPill(Icons.Default.Sms, "Import SMS") { settings = true }
+                            ActionPill(Icons.Default.Flag, "New goal") { if (cloud == null) signIn = true else addGoal = true }
+                            ActionPill(Icons.Default.NotificationsActive, "Remind me") { if (cloud == null) signIn = true else { askNotifications(); addReminder = true } }
+                        }
+                    }
+                    item { SectionHeader("My Cards", "+ Add") { accountDialog = true } }
+                    item {
+                        if (accounts.isEmpty()) Box(Modifier.width(300.dp).height(182.dp).clip(RoundedCornerShape(26.dp)).background(raised).clickable { accountDialog = true }, contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(46.dp).clip(CircleShape).background(lime), contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = onLime) }
+                                Text("Add your bank", color = ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                                Text("or import SMS from Settings", color = muted, fontSize = 12.sp)
+                            }
+                        } else LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val byBalance = accounts.sortedByDescending { balances[it.name] ?: 0L }
+                            items(byBalance.size) { i -> BankCard(byBalance[i], balance(byBalance[i], rows), lastActivity[byBalance[i].name], hidden) { goMoney("Accounts") } }
+                        }
+                    }
                     if (cloud == null) item {
-                        Surface(Modifier.fillMaxWidth().clickable { signIn = true }, shape = RoundedCornerShape(20.dp), color = card, border = BorderStroke(1.dp, Color(0x337C3AED))) {
+                        Surface(Modifier.fillMaxWidth().clickable { signIn = true }, shape = RoundedCornerShape(22.dp), color = card, border = BorderStroke(1.dp, Color(0x33C5F26B))) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Sync, null, tint = violetLight)
+                                Box(Modifier.size(40.dp).clip(CircleShape).background(lime), contentAlignment = Alignment.Center) { Icon(Icons.Default.Sync, null, tint = onLime) }
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text("Sign in to Nexa", fontWeight = FontWeight.SemiBold); Text("Bring in your goals, tasks and reminders from Nexa web", color = muted, fontSize = 12.sp)
                                 }
@@ -357,27 +383,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        item { TodayPanel(tasks, reminders, onToggle = { cloud.toggleTask(it) }, openTasks = { tab = "Tasks" }, openReminders = { tab = "Reminders" }) }
+                        item { TodayPanel(tasks, reminders, onToggle = { cloud.toggleTask(it) }, openTasks = { tab = "Plan"; planView = "Tasks" }, openReminders = { tab = "Plan"; planView = "Reminders" }) }
                         if (goals.any { it.status != "completed" }) {
                             item { SectionHeader("Goals", "See all") { tab = "Goals" } }
                             item { GoalsStrip(goals, balances, hidden) { tab = "Goals" } }
                         }
                     }
-                    item { SectionHeader("Accounts", "See all") { goMoney("Accounts") } }
-                    item {
-                        if (accounts.isEmpty()) EmptyState(Icons.Default.AccountBalance, "No accounts yet", "Import your SMS history or add a bank to get started.", "Set up SMS") { settings = true }
-                        else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(accounts.size) { i -> MiniAccountCard(accounts[i], balance(accounts[i], rows), i, hidden) { goMoney("Accounts") } }
-                        }
-                    }
                     rows.filter { it.kind == "LOAN" && it.due != null && it.due >= System.currentTimeMillis() - 86400000 }.minByOrNull { it.due!! }?.let { r ->
                         item { LoanDueCard(r, hidden) { open(r) } }
                     }
-                    item { SectionHeader("Recent", "See all") { goMoney("Transactions"); filter = "All" } }
                     item {
-                        Panel(Modifier, 8.dp) {
-                            if (rows.isEmpty()) Text("No transactions yet.", color = muted, modifier = Modifier.padding(12.dp))
-                            else rows.take(5).forEach { TxRow(it, hidden) { open(it) } }
+                        LightSheet("Latest Transactions", "See all", onAction = { goMoney("Transactions"); filter = "All" }) {
+                            if (rows.isEmpty()) Text("No transactions yet. Import your bank SMS or add one.", color = Color(0xFF8A8A8A), fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+                            else rows.take(6).forEach { LightTxRow(it, hidden) { open(it) } }
                         }
                     }
                 }
@@ -386,7 +404,7 @@ class MainActivity : ComponentActivity() {
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             listOf("Transactions", "Analytics", "Accounts").forEachIndexed { i, v ->
                                 SegmentedButton(selected = moneyView == v, onClick = { moneyView = v }, shape = SegmentedButtonDefaults.itemShape(i, 3),
-                                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(v, fontSize = 13.sp) }
+                                    colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(v, fontSize = 13.sp) }
                             }
                         }
                     }
@@ -494,7 +512,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
 @Composable internal fun AppChip(label: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
     FilterChip(selected, onClick, { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }, shape = RoundedCornerShape(12.dp),
         leadingIcon = icon?.let { { Icon(it, null, Modifier.size(16.dp)) } },
-        colors = FilterChipDefaults.filterChipColors(containerColor = raised, labelColor = ink, iconColor = muted, selectedContainerColor = deep, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White),
+        colors = FilterChipDefaults.filterChipColors(containerColor = raised, labelColor = ink, iconColor = muted, selectedContainerColor = lime, selectedLabelColor = onLime, selectedLeadingIconColor = onLime),
         border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = line, selectedBorderColor = Color.Transparent))
 }
 @Composable internal fun Chips(items: List<String>, selected: String, choose: (String) -> Unit) {
@@ -505,7 +523,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
 @Composable internal fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
-        if (action != null) TextButton(onClick = onAction) { Text(action, color = Color(0xFFA78BFA), fontWeight = FontWeight.SemiBold) }
+        if (action != null) TextButton(onClick = onAction) { Text(action, color = lime, fontWeight = FontWeight.SemiBold) }
     }
 }
 @Composable internal fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -514,7 +532,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
     }
 }
 @Composable internal fun GradientCard(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF312E81), Color(0xFF4C1D95), Color(0xFF6B21A8))))) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF1F1F1F), Color(0xFF2A2A2A))))) {
         Box(Modifier.align(Alignment.TopEnd).offset(40.dp, (-50).dp).size(170.dp).clip(CircleShape).background(Color.White.copy(alpha = .07f)))
         Box(Modifier.align(Alignment.BottomEnd).offset(10.dp, 40.dp).size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = .05f)))
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
@@ -781,7 +799,7 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf(Cal.GREGORIAN to "Gregorian", Cal.ETHIOPIAN to "Ethiopian").forEachIndexed { i, (c, l) ->
                         SegmentedButton(selected = cal == c, onClick = { onCal(c) }, shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                            colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
                     }
                 }
             }
@@ -816,7 +834,7 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
 }
 @Composable internal fun SettingLink(icon: ImageVector, text: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(20.dp)); Text(text, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
+        Icon(icon, null, tint = lime, modifier = Modifier.size(20.dp)); Text(text, Modifier.weight(1f).padding(start = 12.dp)); Icon(Icons.Default.ChevronRight, null, tint = muted)
     }
 }
 
@@ -907,7 +925,7 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Directory", "New bank").forEachIndexed { i, l ->
                     SegmentedButton(selected = customMode == (i == 1), onClick = { customMode = i == 1; name = ""; error = "" }, shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                        colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
                 }
             }
             if (customMode) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("New institution name") }, singleLine = true)
@@ -941,4 +959,66 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 error = "This sender ID is invalid or already assigned to another institution."
         }) { Text("Add") }
     }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
+}
+
+@Composable internal fun ActionPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(Modifier.clip(CircleShape).background(card).border(1.dp, line, CircleShape).clickable(onClick = onClick).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) { Icon(icon, null, tint = ink, modifier = Modifier.size(16.dp)) }
+        Text("  $label", color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+/** White bottom bar with a raised lime button in the middle, as in the reference design. */
+@Composable internal fun NexaBottomBar(tab: String, onTab: (String) -> Unit, onCenter: () -> Unit) {
+    val items = listOf(Triple("Home", Icons.Default.Home, "Home"), Triple("Money", Icons.Default.SwapHoriz, "Money"), null,
+        Triple("Goals", Icons.Default.Flag, "Goals"), Triple("Plan", Icons.Default.TaskAlt, "Plan"))
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(top = 22.dp).background(Color.White).navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { item ->
+                if (item == null) Spacer(Modifier.weight(1f)) else {
+                    val (id, icon, label) = item
+                    val sel = tab == id
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable { onTab(id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(if (sel) Color(0xFF1F3D24) else Color.Transparent))
+                        Spacer(Modifier.height(9.dp))
+                        Icon(icon, label, tint = if (sel) Color(0xFF1F3D24) else Color(0xFF6B6B6B), modifier = Modifier.size(24.dp))
+                        Text(label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Color(0xFF111111) else Color(0xFF6B6B6B))
+                    }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.TopCenter).size(62.dp).clip(CircleShape).background(lime).border(5.dp, bg.copy(alpha = 0f), CircleShape).clickable(onClick = onCenter), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Add, "Add", tint = onLime, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+/** Money in vs out over the last six months as two smooth lines, plus totals and the month-on-month change. */
+@Composable internal fun AnalyticsTrend(rows: List<Record>, today: LocalDate, cal: Cal, period: Period, hidden: Boolean, pick: (Int) -> Unit) {
+    val offsets = (-5..0).toList()
+    val sums = offsets.map { o -> summary(rows.within(Period.Month(o).range(today, cal))) }
+    val selected = ((period as? Period.Month)?.offset ?: 0).let { offsets.indexOf(it) }.takeIf { it >= 0 } ?: offsets.lastIndex
+    val cur = sums[selected]; val prev = sums.getOrNull(selected - 1)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        MonthLines(offsets.map { monthTitle(today, cal, it, short = true) }, sums.map { it.income }, sums.map { it.spending }, selected, hidden) { pick(offsets[it]) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(Triple("Total income", cur.income, lime), Triple("Total outcome", cur.spending, lavender)).forEach { (label, v, c) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) { Icon(if (c == lime) Icons.Default.SouthWest else Icons.Default.NorthEast, null, tint = onLime, modifier = Modifier.size(18.dp)) }
+                    Column { MoneyText(v, 18.sp, ink, hidden); Text(label, color = muted, fontSize = 12.sp) }
+                }
+            }
+        }
+        if (prev != null && prev.spending > 0) {
+            val change = (cur.spending - prev.spending) * 100.0 / prev.spending
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(lavender).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${if (change >= 0) "+" else "−"}${String.format(Locale.US, "%.1f", kotlin.math.abs(change))}% ${if (change >= 0) "↑" else "↓"}", color = onLime, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                    Text(if (change >= 0) "Spending was up from the month before" else "Spending was down from the month before", color = onLime.copy(alpha = .7f), fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = onLime)
+            }
+        }
+    }
 }

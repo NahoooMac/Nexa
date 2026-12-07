@@ -6,6 +6,8 @@ import { dbHelpers } from '../lib/db';
 import { generateSuggestions, computeProductivityScore, type Suggestion } from '../lib/aiEngine';
 import { Link, useNavigate } from 'react-router-dom';
 import { FINANCE_INTENT, isNativeWorkspace } from '../lib/nativeFinance';
+import MoneyOverview from '../components/MoneyOverview';
+import { formatETB } from '../lib/money';
 
 
 
@@ -24,7 +26,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     const unsubTasks = dbHelpers.subscribeToTasks(setTasks);
-    const unsubTxs = isNativeWorkspace() ? () => {} : dbHelpers.subscribeToTransactions(setTransactions);
+    const unsubTxs = dbHelpers.subscribeToTransactions(setTransactions);
     const unsubGoals = dbHelpers.subscribeToGoals(setGoals);
     const unsubWorkouts = dbHelpers.subscribeToWorkouts(setWorkouts);
     const unsubCourses = dbHelpers.subscribeToCourses(setCourses);
@@ -86,7 +88,7 @@ export default function Dashboard() {
       </div>
 
       {/* Action Command Center */}
-      <Card className="border-[var(--color-primary)]/40 shadow-[0_0_20px_rgba(99,102,241,0.15)] relative overflow-hidden">
+      <Card className="border-[var(--color-primary)]/40 shadow-[0_0_20px_rgba(197,242,107,0.10)] relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-rose-500" />
         <CardHeader className="pb-3 pt-5">
           <CardTitle className="text-lg flex items-center gap-2">
@@ -122,7 +124,7 @@ export default function Dashboard() {
                   </div>
                   <button
                     onClick={() => navigate(`/focus/${task.id}`)}
-                    className="w-8 h-8 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 hover:scale-110 transition-all"
+                    className="w-8 h-8 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-[#111111] shadow-lg shadow-indigo-500/20 hover:scale-110 transition-all"
                   >
                     <Flame size={14} fill="currentColor" />
                   </button>
@@ -147,6 +149,9 @@ export default function Dashboard() {
         )}
       </Card>
 
+      {/* Money: total balance, bank cards, latest transactions */}
+      <MoneyOverview transactions={transactions} />
+
       {/* Momentum & Stats Grid */}
       <div className="grid grid-cols-2 gap-3">
         <Card className="bg-gradient-to-br from-indigo-500/10 to-purple-500/10 border-indigo-500/20 flex flex-col justify-center items-center py-6 relative overflow-hidden">
@@ -167,7 +172,7 @@ export default function Dashboard() {
             <span className="text-[10px] font-bold text-rose-300 uppercase tracking-widest flex items-center gap-1 mb-1">
               <Wallet size={10} /> Today's Spend
             </span>
-            {isNativeWorkspace() ? <a href={FINANCE_INTENT} className="text-sm font-bold text-purple-200 underline underline-offset-4">View Budget</a> : <span className="text-xl font-bold text-rose-100">${todaysExpense.toFixed(0)}</span>}
+            {isNativeWorkspace() ? <a href={FINANCE_INTENT} className="text-sm font-bold text-purple-200 underline underline-offset-4">View Budget</a> : <span className="text-xl font-bold text-rose-100">{formatETB(todaysExpense, { decimals: false })}</span>}
           </Card>
           
           <Card className="flex-1 flex flex-col justify-center items-center py-4 bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">

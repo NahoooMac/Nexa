@@ -39,7 +39,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal val violetLight = Color(0xFFA78BFA)
+internal val violetLight = lime
 internal fun hexColor(hex: String, fallback: Color = violet): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
 private fun cents(birr: Double): Long = BigDecimal.valueOf(birr).movePointRight(2).toLong()
 private fun birr(centimes: Long): Double = BigDecimal.valueOf(centimes, 2).toDouble()
@@ -98,8 +98,8 @@ internal suspend fun googleIdToken(context: Context): String {
         busy = false
     }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF4F46E5), violet))), contentAlignment = Alignment.Center) {
-            Text("N", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(lime), contentAlignment = Alignment.Center) {
+            Text("N", color = onLime, fontSize = 28.sp, fontWeight = FontWeight.Black)
         }
         Text(if (register) "Create your Nexa account" else "Sign in to Nexa", fontSize = 22.sp, fontWeight = FontWeight.Black, color = ink)
         Text("Same account as your Nexa web app. Goals, tasks, reminders and bank transactions stay in sync on both.", color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -117,7 +117,7 @@ internal suspend fun googleIdToken(context: Context): String {
         error?.let { Text(it, color = coral, fontSize = 13.sp, textAlign = TextAlign.Center) }
         Button(onClick = { run { if (register) Cloud.register(context, name, email, password) else Cloud.signIn(context, email, password) } },
             enabled = !busy && email.isNotBlank() && password.length >= 6, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp) else Text(if (register) "Create account" else "Sign in", fontWeight = FontWeight.Bold)
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = onLime, strokeWidth = 2.dp) else Text(if (register) "Create account" else "Sign in", fontWeight = FontWeight.Bold)
         }
         TextButton(onClick = { register = !register; error = null }) { Text(if (register) "I already have an account" else "New here? Create an account", color = violetLight) }
     }
@@ -130,36 +130,30 @@ internal suspend fun googleIdToken(context: Context): String {
 
 private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This month" to Period.Month(0), "Last month" to Period.Month(-1), "All time" to Period.All)
 
-/** Current balance (latest bank balances) with a small Today / This month / Last month / All time switch for money in and out. */
-@Composable internal fun HomeBalanceCard(balance: Long, accountCount: Int, rows: List<Record>, web: List<WebTx>, cal: Cal, hidden: Boolean, toggle: () -> Unit) {
+/** Total balance (latest bank balances) with a Today / This month / Last month / All time switch for money in and out. */
+@Composable internal fun HomeBalance(balance: Long, rows: List<Record>, web: List<WebTx>, cal: Cal, hidden: Boolean, toggle: () -> Unit) {
     var choice by rememberSaveableString("This month")
-    val today = LocalDate.now()
-    val period = QUICK.first { it.first == choice }.second
-    val range = period.range(today, cal)
+    val range = QUICK.first { it.first == choice }.second.range(LocalDate.now(), cal)
     val s = summary(rows.filter { localDate(it.date) in range })
     val webIn = web.filter { it.type == "income" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) }
     val webOut = web.filter { it.type == "expense" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) }
-    GradientCard {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Current balance", color = Color.White.copy(alpha = .8f), fontSize = 14.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = toggle, modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
-                Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hidden) "Show amounts" else "Hide amounts", tint = Color.White, modifier = Modifier.size(18.dp))
-            }
+            Text("Total balance", color = muted, fontSize = 15.sp)
+            Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hidden) "Show amounts" else "Hide amounts", tint = muted,
+                modifier = Modifier.padding(start = 8.dp).size(18.dp).clip(CircleShape).clickable(onClick = toggle))
         }
-        Text(etb(balance, hidden), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (accountCount > 0) "Latest bank balances · $accountCount ${if (accountCount == 1) "account" else "accounts"}" else "Add a bank or import SMS to see your balance",
-            color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color.Black.copy(alpha = .22f)).padding(3.dp)) {
+        MoneyText(balance, 40.sp, ink, hidden, FontWeight.Bold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QUICK.forEach { (label, _) ->
                 val sel = label == choice
-                Box(Modifier.weight(1f).clip(CircleShape).background(if (sel) Color.White else Color.Transparent).clickable { choice = label }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Color(0xFF1A153A) else Color.White.copy(alpha = .8f), maxLines = 1)
-                }
+                Text(label, Modifier.clip(CircleShape).background(if (sel) lime else card).clickable { choice = label }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    color = if (sel) onLime else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            HeroStat("Money in", etb(s.income + webIn, hidden), Icons.Default.SouthWest, Modifier.weight(1f))
-            HeroStat("Money out", etb(s.spending + webOut, hidden), Icons.Default.NorthEast, Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.SouthWest, null, tint = lime, modifier = Modifier.size(15.dp)); Text(" In ", color = muted, fontSize = 13.sp); Text(etb(s.income + webIn, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NorthEast, null, tint = lavender, modifier = Modifier.size(15.dp)); Text(" Out ", color = muted, fontSize = 13.sp); Text(etb(s.spending + webOut, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -326,7 +320,7 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(true to "Savings goal", false to "Life goal").forEachIndexed { i, (v, l) ->
                     SegmentedButton(selected = savings == v, onClick = { savings = v; category = if (v) "savings" else "personal" }, shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFF2D245B), activeContentColor = ink, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                        colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
                 }
             }
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(if (savings) "What are you saving for?" else "Goal") }, singleLine = true)

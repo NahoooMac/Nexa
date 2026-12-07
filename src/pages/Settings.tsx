@@ -113,7 +113,7 @@ export default function Settings() {
         {user?.photoURL ? (
           <img src={user.photoURL} alt="Profile" className="w-16 h-16 rounded-2xl object-cover shadow-xl shadow-indigo-500/30 shrink-0" />
         ) : (
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-black shadow-xl shadow-indigo-500/30 shrink-0">
+          <div className="w-16 h-16 rounded-2xl bg-[var(--color-primary)] flex items-center justify-center text-[#111111] text-xl font-black shadow-xl shadow-indigo-500/30 shrink-0">
             {initials}
           </div>
         )}
@@ -145,7 +145,7 @@ export default function Settings() {
             </div>
             <button
               onClick={handleConnectCalendar}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${googleAccessToken ? 'bg-emerald-500/10 text-emerald-400' : 'bg-[var(--color-primary)] text-white'}`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${googleAccessToken ? 'bg-emerald-500/10 text-emerald-400' : 'bg-[var(--color-primary)] text-[#111111]'}`}
             >
               {googleAccessToken ? 'Reconnect' : 'Connect'}
             </button>
@@ -179,7 +179,7 @@ export default function Settings() {
                 <button
                   onClick={handleRequestNotifications}
                   disabled={notifRequesting}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--color-primary)] text-white disabled:opacity-60"
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[var(--color-primary)] text-[#111111] disabled:opacity-60"
                 >
                   {notifRequesting ? '…' : 'Enable'}
                 </button>
@@ -266,7 +266,7 @@ export default function Settings() {
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   pinHash
                     ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                    : 'bg-[var(--color-primary)] text-white'
+                    : 'bg-[var(--color-primary)] text-[#111111]'
                 }`}
               >
                 {pinHash ? 'Disable' : 'Set PIN'}

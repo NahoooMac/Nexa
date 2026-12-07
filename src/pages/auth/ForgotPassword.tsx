@@ -52,7 +52,7 @@ export default function ForgotPassword() {
         ) : (
           <>
             <div className="text-center mb-8">
-              <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl mx-auto mb-5 flex items-center justify-center shadow-xl shadow-indigo-500/30">
+              <div className="w-16 h-16 bg-[var(--color-primary)] rounded-2xl mx-auto mb-5 flex items-center justify-center shadow-xl shadow-indigo-500/30">
                 <KeyRound size={28} className="text-white" />
               </div>
               <div className="flex items-center justify-center gap-1.5 mb-2">

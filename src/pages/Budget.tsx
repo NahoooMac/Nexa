@@ -3,6 +3,8 @@ import { Card } from '../components/ui/Card';
 import { ArrowDownRight, ArrowUpRight, Receipt, PieChart as PieChartIcon, TrendingUp, Wallet, Trash2, Plus } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, AreaChart, Area, XAxis } from 'recharts';
 import { dbHelpers } from '../lib/db';
+import { formatETB } from '../lib/money';
+import BankCard, { type FinanceAccount } from '../components/BankCard';
 import NativeFinanceCard from '../components/NativeFinanceCard';
 
 type Transaction = { id: string; title: string; amount: number; type: 'income' | 'expense'; category: string; date: string; };
@@ -83,7 +85,7 @@ function AddTransactionModal({ onClose, onAdd }: { onClose: () => void; onAdd: (
           <input type="date" value={date} onChange={e => setDate(e.target.value)} className="w-full bg-[var(--color-surface-2)] border border-[var(--color-border)] text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-[var(--color-primary)] transition-colors" />
           <div className="flex gap-3 mt-2">
             <button type="button" onClick={onClose} className="flex-1 py-3 rounded-2xl bg-[var(--color-surface-2)] text-sm font-semibold">Cancel</button>
-            <button type="submit" disabled={isLoading} className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60">
+            <button type="submit" disabled={isLoading} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60">
               {isLoading ? 'Saving...' : 'Add'}
             </button>
           </div>
@@ -95,6 +97,8 @@ function AddTransactionModal({ onClose, onAdd }: { onClose: () => void; onAdd: (
 
 export default function Budget() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<FinanceAccount[]>([]);
+  useEffect(() => { try { return dbHelpers.subscribeToFinanceAccounts(a => setAccounts(a as FinanceAccount[])); } catch { return undefined; } }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<FilterTab>('overview');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -153,18 +157,24 @@ export default function Budget() {
         </div>
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--color-primary)] text-[#111111] text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
         >
           <Plus size={14} /> Add
         </button>
       </div>
+
+      {accounts.length > 0 && (
+        <div className="flex gap-3 overflow-x-auto scrollbar-hide pb-1">
+          {[...accounts].sort((a, b) => b.balance - a.balance).map(a => <BankCard key={a.name} account={a} />)}
+        </div>
+      )}
 
       <NativeFinanceCard />
 
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id as FilterTab)}
-            className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-white'}`}>
+            className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[#111111]'}`}>
             {tab.label}
           </button>
         ))}
@@ -175,7 +185,7 @@ export default function Budget() {
         <div className="rounded-3xl p-6 bg-gradient-to-br from-indigo-900/60 to-purple-900/60 border border-indigo-500/20 shadow-xl">
           <div className="mb-5">
             <span className="text-xs font-bold text-indigo-300 uppercase tracking-widest">Total Balance</span>
-            <div className={`text-4xl font-black mt-1 ${balance >= 0 ? 'text-white' : 'text-rose-400'}`}>${balance.toFixed(2)}</div>
+            <div className={`text-4xl font-black mt-1 ${balance >= 0 ? 'text-white' : 'text-rose-400'}`}>{formatETB(balance)}</div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-black/20 rounded-2xl p-4 flex items-center gap-3">
@@ -184,7 +194,7 @@ export default function Budget() {
               </div>
               <div>
                 <div className="text-[10px] text-indigo-300 uppercase tracking-wider">Income</div>
-                <div className="font-bold text-emerald-400">${totalIncome.toFixed(0)}</div>
+                <div className="font-bold text-emerald-400">{formatETB(totalIncome, { decimals: false })}</div>
               </div>
             </div>
             <div className="bg-black/20 rounded-2xl p-4 flex items-center gap-3">
@@ -193,7 +203,7 @@ export default function Budget() {
               </div>
               <div>
                 <div className="text-[10px] text-indigo-300 uppercase tracking-wider">Expense</div>
-                <div className="font-bold text-rose-400">${totalExpense.toFixed(0)}</div>
+                <div className="font-bold text-rose-400">{formatETB(totalExpense, { decimals: false })}</div>
               </div>
             </div>
           </div>
@@ -218,7 +228,7 @@ export default function Budget() {
                       <Pie data={categoryData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} innerRadius={50} paddingAngle={3}>
                         {categoryData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                       </Pie>
-                      <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '10px', fontSize: '12px' }} formatter={(v: any) => [`$${v}`, 'Amount']} />
+                      <Tooltip contentStyle={{ backgroundColor: '#161616', borderColor: '#2c2c2c', borderRadius: '10px', fontSize: '12px' }} formatter={(v: any) => [formatETB(Number(v)), 'Amount']} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -231,7 +241,7 @@ export default function Budget() {
                       <span className="text-sm font-medium">{c.name}</span>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-rose-400">${c.value.toFixed(2)}</p>
+                      <p className="text-sm font-bold text-rose-400">{formatETB(c.value)}</p>
                       <p className="text-[10px] text-[var(--color-text-muted)]">{totalExpense > 0 ? Math.round((c.value / totalExpense) * 100) : 0}%</p>
                     </div>
                   </Card>
@@ -255,11 +265,11 @@ export default function Budget() {
           <div className="grid grid-cols-2 gap-3">
             <Card className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">
               <p className="text-[10px] text-emerald-300 uppercase tracking-wider mb-1">Saved</p>
-              <p className="text-xl font-black text-emerald-400">${Math.max(0, balance).toFixed(0)}</p>
+              <p className="text-xl font-black text-emerald-400">{formatETB(Math.max(0, balance), { decimals: false })}</p>
             </Card>
             <Card className="bg-gradient-to-br from-rose-500/10 to-pink-500/10 border-rose-500/20">
               <p className="text-[10px] text-rose-300 uppercase tracking-wider mb-1">Spent</p>
-              <p className="text-xl font-black text-rose-400">${totalExpense.toFixed(0)}</p>
+              <p className="text-xl font-black text-rose-400">{formatETB(totalExpense, { decimals: false })}</p>
             </Card>
           </div>
           {totalIncome === 0 && (
@@ -292,7 +302,7 @@ export default function Budget() {
                     </linearGradient>
                   </defs>
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '10px', fontSize: '12px' }} />
+                  <Tooltip contentStyle={{ backgroundColor: '#161616', borderColor: '#2c2c2c', borderRadius: '10px', fontSize: '12px' }} />
                   <Area type="monotone" dataKey="income" name="Income" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#incGrad)" />
                   <Area type="monotone" dataKey="expense" name="Expense" stroke="#ef4444" strokeWidth={2} fillOpacity={1} fill="url(#expGrad)" />
                 </AreaChart>
@@ -314,7 +324,7 @@ export default function Budget() {
                       <p className="text-sm font-medium">{tx.title}</p>
                       <p className="text-[10px] text-[var(--color-text-muted)]">{tx.category}</p>
                     </div>
-                    <p className="text-sm font-bold text-rose-400">-${tx.amount.toFixed(2)}</p>
+                    <p className="text-sm font-bold text-rose-400">−{formatETB(tx.amount)}</p>
                   </Card>
                 ))}
               {transactions.filter(t => t.type === 'expense').length === 0 && (
@@ -353,7 +363,7 @@ export default function Budget() {
                 </div>
                 <div className="flex items-center gap-2">
                   <div className={`font-bold text-sm ${tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {tx.type === 'income' ? '+' : '-'}${tx.amount.toFixed(2)}
+                    {tx.type === 'income' ? '+' : '−'}{formatETB(tx.amount)}
                   </div>
                   <button onClick={() => dbHelpers.deleteTransaction(tx.id)} className="w-7 h-7 rounded-full text-[var(--color-text-muted)] hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100">
                     <Trash2 size={12} />
