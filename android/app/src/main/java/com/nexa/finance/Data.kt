@@ -15,7 +15,7 @@ data class Record(@PrimaryKey val id: String = UUID.randomUUID().toString(), val
     val balance: Long? = null, val date: Long = System.currentTimeMillis(),
     val category: String = "Other", val note: String = "", val source: String = "Manual",
     val reference: String? = null, val pairedId: String? = null, val due: Long? = null,
-    val transferDirection: String? = null)
+    val transferDirection: String? = null, val counterparty: String? = null)
 
 @Entity(tableName = "accounts")
 data class Account(@PrimaryKey val name: String, val opening: Long = 0, val opened: Long = 0)
@@ -35,14 +35,20 @@ data class Account(@PrimaryKey val name: String, val opening: Long = 0, val open
     @Query("SELECT COUNT(*) FROM records WHERE account = :account AND reference = :reference AND kind = :kind")
     suspend fun referenceExists(account: String, reference: String, kind: String): Int
 }
-@Database(entities = [Record::class, Account::class], version = 1, exportSchema = false)
+@Database(entities = [Record::class, Account::class], version = 2, exportSchema = false)
 abstract class FinanceDb : RoomDatabase() {
     abstract fun dao(): FinanceDao
     companion object {
         @Volatile private var instance: FinanceDb? = null
+        /** 1.3: adds who the money went to / came from. Existing rows are kept. */
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE records ADD COLUMN counterparty TEXT")
+            }
+        }
         fun get(context: Context): FinanceDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, FinanceDb::class.java, "nexa-local.db")
-                .build().also { instance = it }
+                .addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }
@@ -83,9 +89,18 @@ class Store(private val context: Context) {
                 (safeSender?.let { " Sender: $it" } ?: "") else ""
             val row = Record(SmsParser.fingerprint(sender, body, date), account, p.kind.name, p.amount, p.fee, p.vat,
                 p.balance, date, p.category, reviewNote,
-                "SMS", p.reference)
+                "SMS", p.reference, counterparty = p.counterparty)
             val previous = dao.find(row.id)
-            if (previous != null && previous.kind != Kind.REVIEW.name) return@withTransaction false
+            if (previous != null && previous.kind != Kind.REVIEW.name) {
+                // Same message seen before: fill in details newer rules can read, never overwrite the user's edits.
+                if (previous.source == "SMS" && previous.kind == row.kind && previous.amount == row.amount) {
+                    val filled = previous.copy(counterparty = previous.counterparty ?: row.counterparty,
+                        balance = previous.balance ?: row.balance, reference = previous.reference ?: row.reference,
+                        fee = if (previous.fee == 0L) row.fee else previous.fee, vat = if (previous.vat == 0L) row.vat else previous.vat)
+                    if (filled != previous) dao.save(filled)
+                }
+                return@withTransaction false
+            }
             if (p.reference != null && dao.referenceExists(account, p.reference, p.kind.name) > 0) return@withTransaction false
             val inserted = if (previous != null && previous.kind == Kind.REVIEW.name &&
                 (p.kind != Kind.REVIEW || previous.account != account)) {
@@ -99,6 +114,13 @@ class Store(private val context: Context) {
     suspend fun recheckReviews(): Int = withContext(Dispatchers.IO) { dao.deleteReviews() }
     /** Sets the account's balance as of now; later SMS balances and movements continue from it. */
     suspend fun correctBalance(account: Account, amount: Long) = dao.save(account.copy(opening = amount, opened = System.currentTimeMillis()))
+    /** Re-reads the inbox once after an update so older messages pick up from/to, fees and balances. */
+    suspend fun refreshOnce(key: String): Int {
+        val prefs = context.getSharedPreferences("privacy", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(key, false) || !prefs.getBoolean("smsEnabled", false)) return 0
+        val n = runCatching { importSms() }.getOrDefault(0)
+        prefs.edit().putBoolean(key, true).apply(); return n
+    }
     suspend fun importSms(): Int = withContext(Dispatchers.IO) {
         var count = 0
         context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI,
@@ -158,6 +180,11 @@ fun balance(account: Account, records: List<Record>): Long {
     val latest = rows.lastOrNull { it.balance != null && it.date >= account.opened }
     return if (latest != null) latest.balance!! + rows.filter { it.date > latest.date }.sumOf { it.delta() }
     else account.opening + rows.filter { it.date >= account.opened }.sumOf { it.delta() }
+}
+/** All account balances in one pass over the records (instead of one full scan per account). */
+fun balancesOf(accounts: List<Account>, records: List<Record>): Map<String, Long> {
+    val byAccount = records.groupBy { it.account }
+    return accounts.associate { a -> a.name to balance(a, byAccount[a.name].orEmpty()) }
 }
 fun csv(records: List<Record>): String {
     fun safe(s: String): String {

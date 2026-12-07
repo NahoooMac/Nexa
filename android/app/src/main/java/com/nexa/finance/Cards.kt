@@ -128,11 +128,14 @@ private fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) *
 @Composable internal fun LightTxRow(r: Record, hidden: Boolean, onClick: () -> Unit) {
     val dark = Color(0xFF111111)
     val incoming = r.kind == "INCOME" || r.kind == "LOAN"
-    val title = when { r.kind == "REVIEW" -> "Needs review"; r.kind == "TRANSFER" -> "Own transfer"; r.category != "Other" -> r.category; incoming -> "Money received"; else -> "Money sent" }
+    val who = r.counterparty?.substringBefore(" · ")
+    val title = when { r.kind == "REVIEW" -> "Needs review"; r.kind == "TRANSFER" -> "Own transfer"
+        who != null -> (if (incoming) "From " else "To ") + who
+        r.category != "Other" -> r.category; incoming -> "Money received"; else -> "Money sent" }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFF2F2F2)), contentAlignment = Alignment.Center) { Avatar(r.account, palette[0], 30) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = dark, maxLines = 1)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = dark, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${r.account.substringBefore(" (")} • ${gFmt(localDate(r.date), "MMM d")}", color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 1)
         }
         if (r.kind == "REVIEW") Text("Review", color = Color(0xFFB7791F), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -207,12 +210,13 @@ internal class TicketShape(private val notchY: androidx.compose.ui.unit.Dp, priv
     }
 }
 
-private data class TicketText(val headline: String, val sub: String, val status: String, val ok: Boolean)
+private data class TicketText(val headline: String, val sub: String, val status: String, val ok: Boolean, val who: String? = null)
 private fun ticketText(r: Record, hidden: Boolean): TicketText {
     val amt = etb(r.amount, hidden); val acc = r.account.substringBefore(" (")
+    val who = r.counterparty?.substringBefore(" · ")
     return when (r.kind) {
-        "INCOME" -> TicketText("You received $amt", "Money in to your $acc account", "Received", true)
-        "EXPENSE" -> TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true)
+        "INCOME" -> TicketText("You received $amt", "Money in to your $acc account", "Received", true, who?.let { "from $it" })
+        "EXPENSE" -> TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true, who?.let { "to $it" })
         "TRANSFER" -> if (r.transferDirection == "IN") TicketText("You moved in $amt", "From your other account to $acc", "Own transfer", true)
                       else TicketText("You moved out $amt", "From $acc to your other account", "Own transfer", true)
         "LOAN" -> TicketText("Loan received: $amt", "Paid into your $acc account", "Loan", true)
@@ -233,16 +237,33 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable internal fun TicketSheet(r: Record, hidden: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    val t = ticketText(r, hidden)
-    val incoming = r.kind == "INCOME" || r.kind == "LOAN" || (r.kind == "TRANSFER" && r.transferDirection == "IN")
-    val accent = when { !t.ok -> Color(0xFFFBBF24); incoming -> lime; else -> lavender }  // solid fills, readable in both modes
-    val zone = java.time.ZoneId.systemDefault()
-    val at = java.time.Instant.ofEpochMilli(r.date).atZone(zone)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = bg, dragHandle = null) {
         Column(Modifier.padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 26.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(44.dp).height(4.dp).clip(CircleShape).background(muted.copy(alpha = .4f)))
             Spacer(Modifier.height(14.dp))
-            val notchAt = 214.dp
+            TicketBody(r, hidden)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Delete", color = coral) }
+                androidx.compose.material3.Button(onClick = onEdit, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = lime, contentColor = onLime)) { Text(if (r.kind == "REVIEW") "Fill in details" else "Edit", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+    if (confirm) androidx.compose.material3.AlertDialog(onDismissRequest = { confirm = false }, containerColor = raised,
+        title = { Text("Delete this record?") }, text = { Text("It's removed from NEXA (and from Nexa web if synced), not from your SMS inbox.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = coral) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+}
+
+/** The ticket itself (message on top, details under the perforation). */
+@Composable internal fun TicketBody(r: Record, hidden: Boolean) {
+    val t = ticketText(r, hidden)
+    val incoming = r.kind == "INCOME" || r.kind == "LOAN" || (r.kind == "TRANSFER" && r.transferDirection == "IN")
+    val accent = when { !t.ok -> Color(0xFFFBBF24); incoming -> lime; else -> lavender }  // solid fills, readable in both modes
+    val at = java.time.Instant.ofEpochMilli(r.date).atZone(java.time.ZoneId.systemDefault())
+    Column {
+            val notchAt = if (t.who != null) 240.dp else 214.dp
             Column(Modifier.fillMaxWidth().clip(TicketShape(notchAt)).background(card)) {
                 // top: the message
                 Column(Modifier.fillMaxWidth().height(notchAt).padding(horizontal = 22.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -256,7 +277,9 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(t.headline, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text(t.sub, color = muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                    t.who?.let { Text(it, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
+                    Text(t.sub, maxLines = 2, color = muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.weight(1f))
                     Text(t.status, color = if (t.ok) onLime else onLime, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(CircleShape).background(accent).padding(horizontal = 12.dp, vertical = 5.dp))
@@ -268,7 +291,10 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
                 }
                 // bottom: details
                 Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp)) {
-                    TicketRow("Account", r.account)
+                    r.counterparty?.let { c ->
+                        if (incoming) { TicketRow("From", c.replace(" · ", "\n")); TicketRow("To", "You · " + r.account) }
+                        else { TicketRow("From", "You · " + r.account); TicketRow("To", c.replace(" · ", "\n")) }
+                    } ?: TicketRow("Account", r.account)
                     if (r.kind != "REVIEW") {
                         TicketRow("Amount", etb(r.amount, hidden), strong = true)
                         if (r.fee > 0) TicketRow("Service fee", etb(r.fee, hidden))
@@ -285,16 +311,5 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
                     if (r.note.isNotBlank() && r.kind != "REVIEW") TicketRow("Note", r.note)
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Delete", color = coral) }
-                androidx.compose.material3.Button(onClick = onEdit, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = lime, contentColor = onLime)) { Text(if (r.kind == "REVIEW") "Fill in details" else "Edit", fontWeight = FontWeight.Bold) }
-            }
-        }
     }
-    if (confirm) androidx.compose.material3.AlertDialog(onDismissRequest = { confirm = false }, containerColor = raised,
-        title = { Text("Delete this record?") }, text = { Text("It's removed from NEXA (and from Nexa web if synced), not from your SMS inbox.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = coral) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }

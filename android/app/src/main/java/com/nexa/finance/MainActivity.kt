@@ -56,7 +56,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // ---------- Helpers ----------
-internal fun localDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+private var zoneCache: ZoneId = ZoneId.systemDefault()
+internal fun localDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zoneCache).toLocalDate()
+internal fun refreshZone() { zoneCache = ZoneId.systemDefault() }
 internal fun gFmt(d: LocalDate, p: String) = d.format(DateTimeFormatter.ofPattern(p, Locale.ENGLISH))
 internal fun ethText(d: LocalDate) = Ethiopic.of(d).let { "${it.day} ${Ethiopic.monthName(it.month)} ${it.year}" }
 internal fun dual(ms: Long) = localDate(ms).let { "${ethText(it)} · ${gFmt(it, "MMM d, yyyy")}" }
@@ -84,11 +86,12 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "nexa-finance") launch.value = if (intent.data?.path == "/add") "add" else "Money"
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); read(intent) }
-    /** App PIN: locked on start and after 30 s in the background. */
+    /** App PIN: locked on start and after the chosen time in the background (Settings → Security). */
     private var locked by mutableStateOf(false)
     private var stoppedAt = 0L
     override fun onStop() { super.onStop(); stoppedAt = System.currentTimeMillis() }
-    override fun onStart() { super.onStart(); if (Pin.isSet(this) && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 30_000) locked = true }
+    override fun onStart() { super.onStart(); refreshZone()
+        if (Pin.isSet(this) && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt >= Pin.lockAfter(this) * 1000L) locked = true }
     override fun onCreate(savedInstanceState: Bundle?) {
         read(intent)
         locked = Pin.isSet(this)
@@ -101,7 +104,9 @@ class MainActivity : ComponentActivity() {
         themeMode = getSharedPreferences("privacy", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
         setContent {
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            isDark = when (themeMode) { "light" -> false; "system" -> systemDark; else -> true }
+            val wantDark = when (themeMode) { "light" -> false; "system" -> systemDark; else -> true }
+            // Only write when it changes; writing every frame made the whole app redraw again.
+            if (isDark != wantDark) isDark = wantDark
             val view = androidx.compose.ui.platform.LocalView.current
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
@@ -160,7 +165,7 @@ class MainActivity : ComponentActivity() {
     val goals by (cloud?.goals ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Goal>()) }).collectAsState()
     val reminders by (cloud?.reminders ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Reminder>()) }).collectAsState()
     val webTx by (cloud?.webTransactions ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<WebTx>()) }).collectAsState()
-    val balances = remember(rows, accounts) { accounts.associate { it.name to balance(it, rows) } }
+    val balances = remember(rows, accounts) { balancesOf(accounts, rows) }
     val deviceId = remember { prefs.getString("deviceId", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() } }
     val alarmManager = remember { context.getSystemService(android.app.AlarmManager::class.java) }
     var exactAllowed by remember { mutableStateOf(android.os.Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()) }
@@ -176,7 +181,27 @@ class MainActivity : ComponentActivity() {
     val today = LocalDate.now()
     val range = period.range(today, cal)
     val inRange = remember(rows, range) { rows.within(range) }
-    val reviewCount = rows.count { it.kind == "REVIEW" }
+    val reviewCount = remember(rows) { rows.count { it.kind == "REVIEW" } }
+    val totalBalance = remember(balances) { balances.values.sum() }
+    val rowsByAccount = remember(rows) { rows.groupBy { it.account } }
+    val byId = remember(rows) { rows.associateBy { it.id } }
+    // Heavy list work is done once per change, not on every redraw.
+    val visible = remember(inRange, filter, query) {
+        inRange.filter { r ->
+            (when (filter) { "All" -> true; "Fees" -> r.fee + r.vat > 0; "Loans" -> r.kind == "LOAN" || r.kind == "REPAYMENT"; else -> r.kind.equals(filter, true) }) &&
+                (query.isBlank() || listOf(r.account, r.category, r.note, r.kind, r.counterparty.orEmpty()).any { it.contains(query, true) })
+        }
+    }
+    val visibleSummary = remember(visible) { summary(visible) }
+    val visibleDays = remember(visible) { visible.groupBy { localDate(it.date) }.map { (d, rs) -> Triple(d, rs, summary(rs)) } }
+    val rangeSummary = remember(inRange) { summary(inRange) }
+    val pairs by produceState(emptyList<Pair<String, String>>(), rows) {
+        value = withContext(Dispatchers.Default) {
+            val since = System.currentTimeMillis() - 90L * 86_400_000
+            transferPairs(rows.filter { it.date >= since && (it.kind == "EXPENSE" || it.kind == "INCOME") }
+                .map { TransferCandidate(it.id, it.account, Kind.valueOf(it.kind), it.amount, it.date) })
+        }
+    }
 
     fun say(msg: String) { scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(msg) } }
     val perms = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
@@ -211,6 +236,8 @@ class MainActivity : ComponentActivity() {
             if (has(Manifest.permission.READ_SMS)) runCatching { store.importSms() }
             prefs.edit().putBoolean("reviewCleanup1", true).apply()
         }
+        // 1.3: read the inbox again once so older messages get from/to, fees and balances with the new rules.
+        if (has(Manifest.permission.READ_SMS)) { busy = true; store.refreshOnce("refresh130"); busy = false }
     }
     // Phone notifications for every active reminder (cancelled when signed out)
     LaunchedEffect(cloud, reminders) { ReminderAlarms.sync(context, if (cloud == null) emptyList() else reminders) }
@@ -244,23 +271,18 @@ class MainActivity : ComponentActivity() {
                         val kinds = listOf("All" to "All", "Income" to "Money in", "Expense" to "Money out", "Fees" to "Fees", "Transfer" to "Transfers", "Loans" to "Loans", "Review" to "Review")
                         Chips(kinds.map { it.second }, kinds.first { it.first == filter }.second) { label -> filter = kinds.first { it.second == label }.first }
                     }
-                    val visible = inRange.filter { r ->
-                        (when (filter) { "All" -> true; "Fees" -> r.fee + r.vat > 0; "Loans" -> r.kind == "LOAN" || r.kind == "REPAYMENT"; else -> r.kind.equals(filter, true) }) &&
-                            (query.isBlank() || listOf(r.account, r.category, r.note, r.kind).any { it.contains(query, true) })
-                    }
-                    item { SummaryStrip(summary(visible), visible.size, hidden) { confirmExport = true } }
+                    item { SummaryStrip(visibleSummary, visible.size, hidden) { confirmExport = true } }
                     if (visible.isEmpty()) item { EmptyState(Icons.Default.SearchOff, "Nothing here", "No transactions match this period and filter.", if (period != Period.All) "Show all time" else null) { period = Period.All } }
-                    visible.groupBy { localDate(it.date) }.forEach { (day, records) ->
-                        item(key = "h$day") { DayHeader(day, today, summary(records), hidden) }
+                    visibleDays.forEach { (day, records, daySummary) ->
+                        item(key = "h$day") { DayHeader(day, today, daySummary, hidden) }
                         item(key = "d$day") { Panel(Modifier, 8.dp) { records.forEach { TxRow(it, hidden, showDate = false) { open(it) } } } }
                     }
-                    val pairs = transferPairs(rows.map { TransferCandidate(it.id, it.account, Kind.valueOf(it.kind), it.amount, it.date) })
                     if (pairs.isNotEmpty()) {
                         item { SectionHeader("Possible own-account transfers") }
                         item {
                             Panel {
                                 pairs.forEach { (a, b) ->
-                                    val x = rows.first { it.id == a }; val y = rows.first { it.id == b }
+                                    val x = byId[a] ?: return@forEach; val y = byId[b] ?: return@forEach
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.SwapHoriz, null, tint = muted)
                                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -276,7 +298,7 @@ class MainActivity : ComponentActivity() {
                 }
                 "Analytics" -> {
                     item { periodBar() }
-                    val s = summary(inRange)
+                    val s = rangeSummary
                     item {
                         GradientCard {
                             Text("Net cash flow", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
@@ -320,13 +342,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "Accounts" -> {
-                    val total = accounts.sumOf { balance(it, rows) }
+                    val total = totalBalance
                     item { BalanceHero(total, accounts.size, hidden, "All accounts") { toggle() } }
                     item { periodBar() }
                     item { SectionHeader("Your accounts", "+ Add bank") { accountDialog = true } }
                     if (accounts.isEmpty()) item { EmptyState(Icons.Default.AccountBalance, "No accounts yet", "Accounts appear automatically after a recognized transaction, or add one yourself. All 32 Ethiopian banks and wallets are supported.", "Add a bank") { accountDialog = true } }
                     items(accounts.size) { i ->
-                        val a = accounts[i]; val b = balance(a, rows); val ar = rows.filter { it.account == a.name }
+                        val a = accounts[i]; val b = balances[a.name] ?: 0L; val ar = rowsByAccount[a.name].orEmpty()
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             BankCard(a, b, lastActivity[a.name], hidden, Modifier.fillMaxWidth())
                             AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
@@ -390,7 +412,7 @@ class MainActivity : ComponentActivity() {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = lime, trackColor = mint) }
             when (tab) {
                 "Home" -> {
-                    item { HomeBalance(accounts.sumOf { balance(it, rows) }, rows, webTx, cal, hidden) { toggle() } }
+                    item { HomeBalance(totalBalance, rows, webTx, cal, hidden) { toggle() } }
                     item {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ActionPill(Icons.Default.Add, "Add money") { editing = null; manual = true }
@@ -409,7 +431,7 @@ class MainActivity : ComponentActivity() {
                             }
                         } else LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             val byBalance = accounts.sortedByDescending { balances[it.name] ?: 0L }
-                            items(byBalance.size) { i -> BankCard(byBalance[i], balance(byBalance[i], rows), lastActivity[byBalance[i].name], hidden) { goMoney("Accounts") } }
+                            items(byBalance.size) { i -> BankCard(byBalance[i], balances[byBalance[i].name] ?: 0L, lastActivity[byBalance[i].name], hidden) { goMoney("Accounts") } }
                         }
                     }
                     if (cloud == null) item {
@@ -471,7 +493,7 @@ class MainActivity : ComponentActivity() {
         TicketSheet(r, hidden, onClose = { detail = null }, onEdit = { edit(r) },
             onDelete = { scope.launch { if (r.pairedId != null) store.unpair(r); store.dao.remove(r.id); detail = null; say("Deleted") } })
     }
-    if (pinSetup) PinSetupDialog(onClose = { pinSetup = false }) { pin -> Pin.set(context, pin); pinOn = true; pinSetup = false; say("PIN set. NEXA will ask for it when you open the app.") }
+    if (pinSetup) PinSetupDialog(onClose = { pinSetup = false }) { pin -> pinSetup = false; scope.launch { Pin.setAsync(context, pin); pinOn = true; say("PIN set. NEXA will ask for it when you open the app.") } }
     if (pinRemove) Dialog(onDismissRequest = { pinRemove = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         PinLockScreen(onUnlock = { Pin.clear(context); pinOn = false; pinRemove = false; say("PIN removed") })
     }
@@ -666,9 +688,14 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
         if (s.income != 0L || s.spending != 0L) Text((if (net >= 0) "+" else "−") + etb(kotlin.math.abs(net), hidden), fontSize = 12.sp, color = if (net >= 0) green else muted, fontWeight = FontWeight.SemiBold)
     }
 }
+private val rowDateFmt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)
+private val rowTimeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 @Composable internal fun TxRow(r: Record, hidden: Boolean, showDate: Boolean = true, edit: () -> Unit) {
     val k = kindStyle(r.kind)
-    val title = when { r.kind == "REVIEW" || r.kind == "TRANSFER" -> k.label; r.category != "Other" -> r.category; else -> k.label }
+    val who = r.counterparty?.substringBefore(" · ")
+    val title = when { r.kind == "REVIEW" || r.kind == "TRANSFER" -> k.label
+        who != null -> (if (r.kind == "INCOME" || r.kind == "LOAN") "From " else "To ") + who
+        r.category != "Other" -> r.category; else -> k.label }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = edit).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (bankLogoKey(r.account) != null) Box {
             Avatar(r.account, muted, 42)
@@ -678,7 +705,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
         } else Box(Modifier.size(42.dp).clip(CircleShape).background(k.back), contentAlignment = Alignment.Center) { Icon(k.icon, null, tint = k.tint, modifier = Modifier.size(19.dp)) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${Instant.ofEpochMilli(r.date).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (showDate) "MMM d, h:mm a" else "h:mm a", Locale.ENGLISH))} · ${r.account}",
+            Text("${Instant.ofEpochMilli(r.date).atZone(ZoneId.systemDefault()).format(if (showDate) rowDateFmt else rowTimeFmt)} · ${r.account}",
                 color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (r.note.isNotBlank() && r.kind != "REVIEW") Text(r.note, color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -870,9 +897,22 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("App PIN", fontWeight = FontWeight.Medium)
-                        Text(if (pinOn) "Asked when you open NEXA" else "Lock NEXA with a ${Pin.LENGTH}-digit PIN", fontSize = 12.sp, color = muted)
+                        Text(if (pinOn) "Asked when you open NEXA; wrong tries start a timer" else "Lock NEXA with a ${Pin.LENGTH}-digit PIN", fontSize = 12.sp, color = muted)
                     }
                     Switch(pinOn, onPin)
+                }
+                if (pinOn) {
+                    val ctx = LocalContext.current
+                    var after by remember { mutableIntStateOf(Pin.lockAfter(ctx)) }
+                    Text("Lock again when NEXA is closed", fontSize = 13.sp, color = muted, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pin.LOCK_CHOICES.forEach { (sec, label) ->
+                            val sel = after == sec
+                            Text(label.removePrefix("After "), Modifier.clip(CircleShape).background(if (sel) lime else raised)
+                                .clickable { after = sec; Pin.setLockAfter(ctx, sec) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                color = if (sel) onLime else ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
             SettingGroup("Months") {
@@ -1083,7 +1123,7 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
 /** Money in vs out over the last six months as two smooth lines, plus totals and the month-on-month change. */
 @Composable internal fun AnalyticsTrend(rows: List<Record>, today: LocalDate, cal: Cal, period: Period, hidden: Boolean, pick: (Int) -> Unit) {
     val offsets = (-5..0).toList()
-    val sums = offsets.map { o -> summary(rows.within(Period.Month(o).range(today, cal))) }
+    val sums = remember(rows, today, cal) { offsets.map { o -> summary(rows.within(Period.Month(o).range(today, cal))) } }
     val selected = ((period as? Period.Month)?.offset ?: 0).let { offsets.indexOf(it) }.takeIf { it >= 0 } ?: offsets.lastIndex
     val cur = sums[selected]; val prev = sums.getOrNull(selected - 1)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

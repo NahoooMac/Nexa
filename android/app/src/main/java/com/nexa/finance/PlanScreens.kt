@@ -134,9 +134,9 @@ private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This 
 @Composable internal fun HomeBalance(balance: Long, rows: List<Record>, web: List<WebTx>, cal: Cal, hidden: Boolean, toggle: () -> Unit) {
     var choice by rememberSaveableString("This month")
     val range = QUICK.first { it.first == choice }.second.range(LocalDate.now(), cal)
-    val s = summary(rows.filter { localDate(it.date) in range })
-    val webIn = web.filter { it.type == "income" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) }
-    val webOut = web.filter { it.type == "expense" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) }
+    val s = remember(rows, range) { summary(rows.filter { localDate(it.date) in range }) }
+    val webIn = remember(web, range) { web.filter { it.type == "income" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) } }
+    val webOut = remember(web, range) { web.filter { it.type == "expense" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Total balance", color = muted, fontSize = 15.sp)

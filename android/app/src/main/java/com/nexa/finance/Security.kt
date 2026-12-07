@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.security.SecureRandom
@@ -53,9 +55,21 @@ object Pin {
         val salt = p.getString("pinSalt", null)?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: return false
         val ok = hash(pin, salt) == p.getString("pinHash", null)
         val fails = if (ok) 0 else p.getInt("fails", 0) + 1
-        p.edit().putInt("fails", fails).putLong("lockedUntil", if (fails > 0 && fails % 5 == 0) System.currentTimeMillis() + 30_000L * (fails / 5) else p.getLong("lockedUntil", 0)).apply()
+        val e = p.edit().putInt("fails", fails)
+        if (fails > 0 && fails % 5 == 0) { val len = 30_000L * (fails / 5); e.putLong("lockedUntil", System.currentTimeMillis() + len).putLong("lockLen", len) }
+        e.apply()
         return ok
     }
+    /** The PIN hash is deliberately slow (about half a second on a phone), so it never runs on the UI thread. */
+    suspend fun checkAsync(c: Context, pin: String) = withContext(Dispatchers.Default) { check(c, pin) }
+    suspend fun setAsync(c: Context, pin: String) = withContext(Dispatchers.Default) { set(c, pin) }
+    /** Wrong tries left before the next wait. */
+    fun triesLeft(c: Context) = 5 - prefs(c).getInt("fails", 0) % 5
+    fun lockLength(c: Context) = prefs(c).getLong("lockLen", 30_000L).coerceAtLeast(1)
+    /** How long NEXA may stay in the background before asking for the PIN again (seconds; 0 = immediately). */
+    val LOCK_CHOICES = listOf(0 to "Immediately", 30 to "After 30 seconds", 60 to "After 1 minute", 300 to "After 5 minutes")
+    fun lockAfter(c: Context) = prefs(c).getInt("lockAfter", 30)
+    fun setLockAfter(c: Context, seconds: Int) = prefs(c).edit().putInt("lockAfter", seconds).apply()
     /** After every 5 wrong tries, wait 30 s (then 60 s, …). */
     fun waitMillis(c: Context) = (prefs(c).getLong("lockedUntil", 0) - System.currentTimeMillis()).coerceAtLeast(0)
 }
@@ -93,11 +107,18 @@ object Pin {
     var message by remember { mutableStateOf<String?>(null) }
     var wait by remember { mutableLongStateOf(Pin.waitMillis(context)) }
     var forgot by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
     val shake = remember { Animatable(0f) }
-    LaunchedEffect(wait) { if (wait > 0) { delay(1000); wait = Pin.waitMillis(context) } }
+    // Countdown: ticks until the wait is over, then the keypad comes back on its own.
+    LaunchedEffect(wait > 0) { while (wait > 0) { delay(200); wait = Pin.waitMillis(context) } }
     fun submit(pin: String) = scope.launch {
-        if (Pin.check(context, pin)) onUnlock() else {
-            entry = ""; message = "Wrong PIN"; wait = Pin.waitMillis(context)
+        checking = true
+        val ok = Pin.checkAsync(context, pin)
+        checking = false
+        if (ok) onUnlock() else {
+            entry = ""; wait = Pin.waitMillis(context)
+            val left = Pin.triesLeft(context)
+            message = if (wait > 0) null else if (left <= 3) "Wrong PIN · $left ${if (left == 1) "try" else "tries"} left" else "Wrong PIN"
             repeat(3) { shake.animateTo(18f); shake.animateTo(-18f) }; shake.animateTo(0f)
         }
     }
@@ -105,14 +126,33 @@ object Pin {
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(lime), contentAlignment = Alignment.Center) { Icon(Icons.Default.Lock, null, tint = onLime) }
         Text("Enter your PIN", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 22.dp))
-        Dots(entry.length, shake.value)
-        Text(if (wait > 0) "Too many tries. Wait ${(wait + 999) / 1000} s" else message ?: " ", color = coral, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 26.dp))
+        if (wait > 0) LockCountdown(wait, Pin.lockLength(context)) else {
+            Dots(entry.length, shake.value)
+            Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+                if (checking) CircularProgressIndicator(Modifier.size(20.dp), color = lime, strokeWidth = 2.dp)
+                else Text(message ?: " ", color = coral, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Keypad(onDigit = { d ->
             if (entry.length < Pin.LENGTH) { entry += d; message = null; if (entry.length == Pin.LENGTH) submit(entry) }
-        }, onBack = { entry = entry.dropLast(1) }, enabled = wait == 0L)
+        }, onBack = { entry = entry.dropLast(1) }, enabled = wait == 0L && !checking)
         TextButton(onClick = { forgot = true }, modifier = Modifier.padding(top = 18.dp)) { Text("Forgot PIN?", color = muted) }
     }
     if (forgot) ForgotPinDialog(onClose = { forgot = false }) { Pin.clear(context); forgot = false; onUnlock() }
+}
+
+/** Ring that empties as the wrong-PIN wait runs out, with the time left in the middle. */
+@Composable internal fun LockCountdown(waitMs: Long, totalMs: Long) {
+    val secs = (waitMs + 999) / 1000
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(progress = { (waitMs.toFloat() / totalMs).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize(),
+                color = coral, trackColor = raised, strokeWidth = 5.dp)
+            Text("%d:%02d".format(secs / 60, secs % 60), color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Too many wrong tries. Try again when the timer ends.", color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
 }
 
 /** Resetting the PIN needs the Nexa account it belongs to (email password or Google). */

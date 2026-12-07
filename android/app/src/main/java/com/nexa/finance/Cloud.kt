@@ -208,7 +208,9 @@ class CloudStore(private val context: Context, val uid: String) {
         val col = db.collection("transactions")
         val existing = col.whereEqualTo("userId", uid).whereEqualTo("source", PHONE_SOURCE).get().await()
         val current = existing.documents.associateBy { it.id }
-        val wanted = records.filter { it.kind != "REVIEW" }.associate { r -> docId(r) to phoneDoc(r, deviceId) }
+        val wanted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            records.filter { it.kind != "REVIEW" }.associate { r -> docId(r) to phoneDoc(r, deviceId) }
+        }
         val ops = mutableListOf<(com.google.firebase.firestore.WriteBatch) -> Unit>()
         wanted.forEach { (id, body) ->
             val hash = JSONObject(body).toString()
@@ -238,14 +240,17 @@ class CloudStore(private val context: Context, val uid: String) {
     private fun phoneDoc(r: Record, deviceId: String): Map<String, Any?> {
         val type = when (r.kind) { "INCOME", "LOAN" -> "income"; "EXPENSE", "REPAYMENT" -> "expense"; else -> "transfer" }
         val fee = money(r.fee + r.vat); val principal = money(r.amount)
-        val title = when { r.kind == "TRANSFER" -> "Own-account transfer"; r.category != "Other" -> r.category; r.kind == "INCOME" -> "Money received"
+        val who = r.counterparty?.substringBefore(" · ")
+        val title = when { r.kind == "TRANSFER" -> "Own-account transfer"
+            who != null && r.kind == "INCOME" -> "Received from $who"; who != null && r.kind == "EXPENSE" -> "Sent to $who"
+            r.category != "Other" -> r.category; r.kind == "INCOME" -> "Money received"
             r.kind == "LOAN" -> "Loan received"; r.kind == "REPAYMENT" -> "Loan repayment"; else -> "Money sent" }
         return linkedMapOf(
             "title" to title, "amount" to if (type == "expense") BigDecimal.valueOf(r.amount + r.fee + r.vat, 2).toDouble() else principal,
             "principal" to principal, "fee" to fee, "type" to type, "kind" to r.kind.lowercase(),
             "category" to if (r.kind == "LOAN" || r.kind == "REPAYMENT") "Loans" else r.category, "account" to r.account,
             "date" to Instant.ofEpochMilli(r.date).toString(), "note" to if (r.source == "Manual") r.note else "",
-            "origin" to if (r.source == "SMS") "sms" else "manual", "balanceAfter" to r.balance?.let(::money), "transferDirection" to r.transferDirection,
+            "origin" to if (r.source == "SMS") "sms" else "manual", "balanceAfter" to r.balance?.let(::money), "transferDirection" to r.transferDirection, "counterparty" to r.counterparty,
             "currency" to "ETB", "source" to PHONE_SOURCE, "nativeId" to r.id, "deviceId" to deviceId, "userId" to uid,
         )
     }

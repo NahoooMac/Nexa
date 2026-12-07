@@ -11,8 +11,8 @@ android {
         applicationId = "com.nexa.finance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.2.0"
+        versionCode = 13
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Nexa web's Firebase project (shebacine). These values are public web-client configuration.
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBgkLFXc2oWppSauu-4nAYsyZHhxZctiGk\"")
@@ -28,7 +28,11 @@ android {
             storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
         }
     }
-    buildTypes { getByName("debug") { signingConfig = signingConfigs.getByName("nexa") } }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("nexa") }
+        // Release = not debuggable + baseline profiles: much smoother scrolling than the debug build. Same key, so it updates in place.
+        getByName("release") { signingConfig = signingConfigs.getByName("nexa"); isMinifyEnabled = false }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
