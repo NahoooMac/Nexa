@@ -23,6 +23,24 @@ private fun principal(body: String, label: String): Long? {
     val m = r.find(body) ?: return null
     return money(m.groupValues.drop(1).firstOrNull { it.isNotEmpty() })
 }
+private val balanceLabel = Regex("(?i)\\b(available\\s+balance|avail(?:able)?\\.?\\s*bal(?:ance)?\\.?|current\\s+balance|ledger\\s+balance|remaining\\s+balance|" +
+    "account\\s+balance|new\\s+balance|closing\\s+balance|balance|bal\\.?)(?![a-z])")
+private val dateLike = Regex("\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}(?:[ T]+\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[AaPp][Mm])?)?")
+private val withCurrency = Regex("(?i)$currency\\.?\\s*$number|$number\\s*$currency")
+/**
+ * The balance a bank reports after the transaction. Handles wording like "Avail. Bal: ETB 5,000",
+ * "current balance is ETB 1,234.56" and "balance as of 05/12/2026 10:31 is ETB 9,876.00".
+ */
+internal fun balanceOf(body: String): Long? {
+    for (m in balanceLabel.findAll(body)) {
+        val tail = dateLike.replace(body.substring(m.range.last + 1).take(80), " ")
+        val amount = withCurrency.find(tail)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
+            ?: Regex("^[^0-9]{0,25}$number").find(tail)?.groupValues?.get(1)
+        money(amount)?.let { return it }
+    }
+    return Regex("ቀሪ\\s*(?:ሂሳብ(?:ዎ)?)?[^0-9]{0,24}$number").find(body)?.groupValues?.get(1)?.let(::money)
+}
+
 abstract class ExplicitTemplate(override val provider: String, private val aliases: Set<String>) : BankParser {
     override fun accepts(sender: String) = BankDirectory.normalize(sender) in aliases
     override fun parse(body: String): Parsed? {
@@ -45,7 +63,7 @@ abstract class ExplicitTemplate(override val provider: String, private val alias
             else -> "Loans"
         }
         return Parsed(provider, first.first, first.second, value(body, "service fee|transaction fee|fee|charge") ?: 0,
-            value(body, "VAT") ?: 0, value(body, "available balance|remaining balance|balance"), account, ref, category)
+            value(body, "VAT") ?: 0, balanceOf(body), account, ref, category)
     }
 }
 class CbeParser : ExplicitTemplate("CBE", setOf("cbe","commercialbankofethiopia"))
@@ -56,19 +74,26 @@ class DirectoryParser(bank: Bank) : ExplicitTemplate(bank.name, bank.aliases)
 object SmsParser {
     private val parsers = listOf(CbeParser(), TelebirrParser(), CbeBirrParser())
     private val otp = Regex("(?i)\\b(otp|one[- ]time|verification code|authentication code|security code|passcode|password|pin|do not share)\\b|የማረጋገጫ ኮድ|የይለፍ ቃል")
-    private val financialSignal = Regex("(?i)\\b(ETB|Birr|Br)\\b|ብር")
-    private val transactionSignal = Regex("(?i)\\b(debited|credited|received|sent|paid|transaction|balance|withdrawn|transferred|repayment|loan)\\b|ተቀናሽ|ገቢ|ቀሪ|ተላልፏል")
+    // A message needs an amount AND a money movement to be treated as a transaction; bank ads and notices are ignored.
+    private val amountSignal = Regex("(?i)\\b(?:ETB|Birr|Br)\\.?\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?|[0-9][0-9,]*(?:\\.[0-9]{1,2})?\\s*(?:ETB|Birr|Br)\\b|[0-9][0-9,]*(?:\\.[0-9]{1,2})?\\s*ብር")
+    private val movementSignal = Regex("(?i)\\b(debited|credited|received|sent|paid|withdrawn|withdrew|transferred|deposited|repaid|purchased|charged)\\b|ተቀንሷል|ተቀናሽ|ገቢ\\s*ተደርጓል|ተልኳል|ተላልፏል|ተከፍሏል")
+    private val promoSignal = Regex("(?i)\\b(win|winner|offer|promo(?:tion)?|discount|cashback|congratulations|download|install|click|visit|dial|subscribe|lottery|prize)\\b|https?://|www\\.")
+    private val accountSignal = Regex("(?i)\\b(your\\s+(?:account|a/c|acct|wallet)|a/c|acct)\\b")
+    /** Promotional text with no reference to the user's own account. */
+    fun isAdvert(body: String): Boolean = promoSignal.containsMatchIn(body) && !accountSignal.containsMatchIn(body)
+    /** True only for messages that look like a real transaction: an amount, a movement verb, and not an advert. */
+    fun looksLikeTransaction(body: String): Boolean =
+        amountSignal.containsMatchIn(body) && movementSignal.containsMatchIn(body) && !(promoSignal.containsMatchIn(body) && !accountSignal.containsMatchIn(body))
     fun parse(sender: String, body: String, customAliases: Map<String, String> = emptyMap()): Parsed? {
         if (otp.containsMatchIn(body)) return null
         val alias = BankDirectory.normalize(sender)
         val custom = customAliases[alias]
         val parser = if (custom != null) DirectoryParser(Bank(custom, setOf(alias))) else
             parsers.firstOrNull { it.accepts(sender) } ?: BankDirectory.find(sender)?.let { DirectoryParser(it) }
-        if (parser != null) return parser.parse(body) ?: if (financialSignal.containsMatchIn(body) || transactionSignal.containsMatchIn(body))
+        if (parser != null) return parser.parse(body)?.takeIf { !isAdvert(body) } ?: if (looksLikeTransaction(body))
             Parsed(parser.provider, Kind.REVIEW, 0) else null
         // Only retain review metadata for explicitly financial-looking messages, never the text.
-        if (financialSignal.containsMatchIn(body) && transactionSignal.containsMatchIn(body))
-            return Parsed("Unrecognized", Kind.REVIEW, 0)
+        if (looksLikeTransaction(body)) return Parsed("Unrecognized", Kind.REVIEW, 0)
         return null
     }
     fun fingerprint(sender: String, body: String, timestamp: Long): String =

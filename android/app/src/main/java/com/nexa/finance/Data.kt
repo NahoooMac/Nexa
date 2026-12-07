@@ -30,6 +30,7 @@ data class Account(@PrimaryKey val name: String, val opening: Long = 0, val open
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun add(account: Account)
     @Upsert suspend fun save(account: Account)
     @Query("DELETE FROM records WHERE id = :id") suspend fun remove(id: String)
+    @Query("DELETE FROM records WHERE kind = 'REVIEW'") suspend fun deleteReviews(): Int
     @Query("SELECT * FROM records WHERE id = :id") suspend fun find(id: String): Record?
     @Query("SELECT COUNT(*) FROM records WHERE account = :account AND reference = :reference AND kind = :kind")
     suspend fun referenceExists(account: String, reference: String, kind: String): Int
@@ -94,6 +95,10 @@ class Store(private val context: Context) {
             inserted
         }
     }
+    /** Clears the review list so a fresh import re-checks every message with the current rules (drops bank adverts). */
+    suspend fun recheckReviews(): Int = withContext(Dispatchers.IO) { dao.deleteReviews() }
+    /** Sets the account's balance as of now; later SMS balances and movements continue from it. */
+    suspend fun correctBalance(account: Account, amount: Long) = dao.save(account.copy(opening = amount, opened = System.currentTimeMillis()))
     suspend fun importSms(): Int = withContext(Dispatchers.IO) {
         var count = 0
         context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI,

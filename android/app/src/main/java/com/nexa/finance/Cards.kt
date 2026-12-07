@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contactless
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.QuestionMark
+import androidx.compose.material.icons.filled.SouthWest
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -185,9 +188,113 @@ private fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) *
         }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, l ->
-                Text(l, Modifier.weight(1f).clickable { onSelect(i) }, color = if (i == selected) lime else muted, fontSize = 12.sp,
+                Text(l, Modifier.weight(1f).clickable { onSelect(i) }, color = if (i == selected) limeText else muted, fontSize = 12.sp,
                     fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
+}
+
+/** A ticket outline: rounded corners plus a half-circle notch on each side at [notchY]. */
+internal class TicketShape(private val notchY: androidx.compose.ui.unit.Dp, private val notch: androidx.compose.ui.unit.Dp = 14.dp, private val corner: androidx.compose.ui.unit.Dp = 26.dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val r = with(density) { notch.toPx() }; val y = with(density) { notchY.toPx() }; val c = with(density) { corner.toPx() }
+        val base = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, CornerRadius(c))) }
+        val holes = Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(Offset(0f, y), r)); addOval(androidx.compose.ui.geometry.Rect(Offset(size.width, y), r))
+        }
+        return androidx.compose.ui.graphics.Outline.Generic(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, base, holes))
+    }
+}
+
+private data class TicketText(val headline: String, val sub: String, val status: String, val ok: Boolean)
+private fun ticketText(r: Record, hidden: Boolean): TicketText {
+    val amt = etb(r.amount, hidden); val acc = r.account.substringBefore(" (")
+    return when (r.kind) {
+        "INCOME" -> TicketText("You received $amt", "Money in to your $acc account", "Received", true)
+        "EXPENSE" -> TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true)
+        "TRANSFER" -> if (r.transferDirection == "IN") TicketText("You moved in $amt", "From your other account to $acc", "Own transfer", true)
+                      else TicketText("You moved out $amt", "From $acc to your other account", "Own transfer", true)
+        "LOAN" -> TicketText("Loan received: $amt", "Paid into your $acc account", "Loan", true)
+        "REPAYMENT" -> TicketText("You repaid $amt", "Loan repayment from $acc", "Repayment", true)
+        else -> TicketText("Bank message to check", "NEXA couldn't read the amount. Open the original SMS from $acc and fill in the details.", "Needs review", false)
+    }
+}
+
+@Composable private fun TicketRow(label: String, value: String, strong: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+        Text(label, color = muted, fontSize = 13.sp, modifier = Modifier.weight(0.42f))
+        Text(value, color = ink, fontSize = if (strong) 15.sp else 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(0.58f))
+    }
+}
+
+/** Transaction details as a ticket: the movement written like a message on top, details below the perforation. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable internal fun TicketSheet(r: Record, hidden: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    val t = ticketText(r, hidden)
+    val incoming = r.kind == "INCOME" || r.kind == "LOAN" || (r.kind == "TRANSFER" && r.transferDirection == "IN")
+    val accent = when { !t.ok -> Color(0xFFFBBF24); incoming -> lime; else -> lavender }  // solid fills, readable in both modes
+    val zone = java.time.ZoneId.systemDefault()
+    val at = java.time.Instant.ofEpochMilli(r.date).atZone(zone)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = bg, dragHandle = null) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 26.dp)) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(44.dp).height(4.dp).clip(CircleShape).background(muted.copy(alpha = .4f)))
+            Spacer(Modifier.height(14.dp))
+            val notchAt = 214.dp
+            Column(Modifier.fillMaxWidth().clip(TicketShape(notchAt)).background(card)) {
+                // top: the message
+                Column(Modifier.fillMaxWidth().height(notchAt).padding(horizontal = 22.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        Avatar(r.account, palette[0], 54)
+                        Box(Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).size(24.dp).clip(CircleShape).background(card).padding(3.dp).clip(CircleShape).background(accent),
+                            contentAlignment = Alignment.Center) {
+                            Icon(if (!t.ok) Icons.Default.QuestionMark else if (incoming) Icons.Default.SouthWest
+                                 else Icons.Default.NorthEast, null, tint = onLime, modifier = Modifier.size(13.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(t.headline, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(t.sub, color = muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(t.status, color = if (t.ok) onLime else onLime, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(CircleShape).background(accent).padding(horizontal = 12.dp, vertical = 5.dp))
+                }
+                // perforation
+                Canvas(Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 22.dp)) {
+                    val dash = 8.dp.toPx(); var x = 0f
+                    while (x < size.width) { drawLine(muted.copy(alpha = .45f), Offset(x, 0f), Offset(minOf(x + dash, size.width), 0f), 1.5.dp.toPx()); x += dash * 1.8f }
+                }
+                // bottom: details
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp)) {
+                    TicketRow("Account", r.account)
+                    if (r.kind != "REVIEW") {
+                        TicketRow("Amount", etb(r.amount, hidden), strong = true)
+                        if (r.fee > 0) TicketRow("Service fee", etb(r.fee, hidden))
+                        if (r.vat > 0) TicketRow("VAT", etb(r.vat, hidden))
+                        if (r.fee + r.vat > 0 && !incoming) TicketRow("Total paid", etb(r.amount + r.fee + r.vat, hidden), strong = true)
+                        TicketRow("Category", r.category)
+                    }
+                    TicketRow("Date", at.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d, yyyy · h:mm a", Locale.ENGLISH)))
+                    TicketRow("Ethiopian date", ethText(localDate(r.date)))
+                    r.balance?.let { TicketRow("Balance after", etb(it, hidden)) }
+                    r.reference?.let { TicketRow("Reference", it) }
+                    r.due?.let { TicketRow("Due", dual(it)) }
+                    TicketRow("Source", if (r.source == "SMS") "Bank SMS" else "Added by you")
+                    if (r.note.isNotBlank() && r.kind != "REVIEW") TicketRow("Note", r.note)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Delete", color = coral) }
+                androidx.compose.material3.Button(onClick = onEdit, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = lime, contentColor = onLime)) { Text(if (r.kind == "REVIEW") "Fill in details" else "Edit", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+    if (confirm) androidx.compose.material3.AlertDialog(onDismissRequest = { confirm = false }, containerColor = raised,
+        title = { Text("Delete this record?") }, text = { Text("It's removed from NEXA (and from Nexa web if synced), not from your SMS inbox.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = coral) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }

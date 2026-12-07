@@ -214,19 +214,19 @@ export default function Layout() {
           className="absolute left-1/2 -translate-x-1/2 -top-7 w-[62px] h-[62px] rounded-full bg-[var(--color-primary)] text-[#111111] flex items-center justify-center shadow-lg shadow-black/40 press-effect z-20">
           <Plus size={28} strokeWidth={2.5} />
         </button>
-        <div className="bg-white grid grid-cols-5 items-stretch h-[68px] pb-[env(safe-area-inset-bottom)]">
+        <div className="bg-[var(--color-surface)] border-t border-[var(--color-border)] grid grid-cols-5 items-stretch h-[68px] pb-[env(safe-area-inset-bottom)]">
           {navItems.flatMap((item, i) => {
             const cell = item.path === '/budget' && isNativeWorkspace() ? (
-              <a key={item.name} href={FINANCE_INTENT} className="flex flex-col items-center justify-center gap-0.5 text-[#6B6B6B]" aria-label="Open Budget">
+              <a key={item.name} href={FINANCE_INTENT} className="flex flex-col items-center justify-center gap-0.5 text-[var(--color-text-muted)]" aria-label="Open Budget">
                 <item.icon size={22} /><span className="text-[11px] font-medium">Budget</span>
               </a>
             ) : (
               <NavLink key={item.name} to={item.path} end={item.path === '/'} className="relative flex flex-col items-center justify-center gap-0.5">
                 {({ isActive }) => (
                   <>
-                    <span className={`absolute top-0 w-7 h-[3px] rounded-b ${isActive ? 'bg-[#1F3D24]' : 'bg-transparent'}`} />
-                    <item.icon size={22} className={isActive ? 'text-[#1F3D24]' : 'text-[#6B6B6B]'} />
-                    <span className={`text-[11px] ${isActive ? 'font-bold text-[#111111]' : 'font-medium text-[#6B6B6B]'}`}>{item.name}</span>
+                    <span className={`absolute top-0 w-7 h-[3px] rounded-b ${isActive ? 'bg-[var(--color-primary)]' : 'bg-transparent'}`} />
+                    <item.icon size={22} className={isActive ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-muted)]'} />
+                    <span className={`text-[11px] ${isActive ? 'font-bold text-white' : 'font-medium text-[var(--color-text-muted)]'}`}>{item.name}</span>
                   </>
                 )}
               </NavLink>

@@ -39,7 +39,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal val violetLight = lime
+internal val violetLight get() = limeText
 internal fun hexColor(hex: String, fallback: Color = violet): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
 private fun cents(birr: Double): Long = BigDecimal.valueOf(birr).movePointRight(2).toLong()
 private fun birr(centimes: Long): Double = BigDecimal.valueOf(centimes, 2).toDouble()
@@ -152,7 +152,7 @@ private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This 
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.SouthWest, null, tint = lime, modifier = Modifier.size(15.dp)); Text(" In ", color = muted, fontSize = 13.sp); Text(etb(s.income + webIn, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.SouthWest, null, tint = limeText, modifier = Modifier.size(15.dp)); Text(" In ", color = muted, fontSize = 13.sp); Text(etb(s.income + webIn, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NorthEast, null, tint = lavender, modifier = Modifier.size(15.dp)); Text(" Out ", color = muted, fontSize = 13.sp); Text(etb(s.spending + webOut, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,19 +84,44 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "nexa-finance") launch.value = if (intent.data?.path == "/add") "add" else "Money"
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); read(intent) }
+    /** App PIN: locked on start and after 30 s in the background. */
+    private var locked by mutableStateOf(false)
+    private var stoppedAt = 0L
+    override fun onStop() { super.onStop(); stoppedAt = System.currentTimeMillis() }
+    override fun onStart() { super.onStart(); if (Pin.isSet(this) && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 30_000) locked = true }
     override fun onCreate(savedInstanceState: Bundle?) {
         read(intent)
+        locked = Pin.isSet(this)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(bg.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(card.toArgb()))
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         // Financial views never appear in screenshots or the recent-apps preview.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        themeMode = getSharedPreferences("privacy", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = lime, onPrimary = onLime, primaryContainer = Color(0xFF2A3A12),
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            isDark = when (themeMode) { "light" -> false; "system" -> systemDark; else -> true }
+            val view = androidx.compose.ui.platform.LocalView.current
+            SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !isDark; isAppearanceLightNavigationBars = !isDark
+                }
+            }
+            val scheme = if (isDark) darkColorScheme(primary = lime, onPrimary = onLime, primaryContainer = Color(0xFF2A3A12),
                 onPrimaryContainer = ink, secondaryContainer = Color(0xFF2A3A12), onSecondaryContainer = ink, background = bg, onBackground = ink,
                 surface = card, onSurface = ink, onSurfaceVariant = muted, outline = Color(0x33FFFFFF), outlineVariant = line,
-                surfaceContainerHighest = raised, surfaceContainerHigh = raised, surfaceContainer = raised, surfaceContainerLow = card, error = coral)) { FinanceApp(launch.value) { launch.value = null } }
+                surfaceContainerHighest = raised, surfaceContainerHigh = raised, surfaceContainer = raised, surfaceContainerLow = card, error = coral)
+            else lightColorScheme(primary = Color(0xFF111111), onPrimary = Color.White, primaryContainer = Color(0xFFE8F8C9), onPrimaryContainer = ink,
+                secondaryContainer = Color(0xFFE8F8C9), onSecondaryContainer = ink, background = bg, onBackground = ink, surface = card, onSurface = ink,
+                onSurfaceVariant = muted, outline = Color(0x33000000), outlineVariant = line, surfaceContainerHighest = raised, surfaceContainerHigh = card,
+                surfaceContainer = card, surfaceContainerLow = card, error = coral)
+            MaterialTheme(colorScheme = scheme) {
+                Box(Modifier.fillMaxSize().background(bg)) {
+                    FinanceApp(launch.value) { launch.value = null }
+                    if (locked) PinLockScreen(onUnlock = { locked = false })
+                }
+            }
         }
     }
 }
@@ -115,6 +141,11 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableStateOf("Home") }
     var moneyView by remember { mutableStateOf("Transactions") }
     var planView by remember { mutableStateOf("Tasks") }
+    var detail by remember { mutableStateOf<Record?>(null) }
+    var pinOn by remember { mutableStateOf(Pin.isSet(context)) }
+    var pinSetup by remember { mutableStateOf(false) }
+    var pinRemove by remember { mutableStateOf(false) }
+    var fixing by remember { mutableStateOf<Account?>(null) }
     var signIn by remember { mutableStateOf(false) }
     var quickAdd by remember { mutableStateOf(false) }
     var addGoal by remember { mutableStateOf(false) }
@@ -164,7 +195,8 @@ class MainActivity : ComponentActivity() {
             catch (e: Exception) { say("Export failed.") }
         }
     }
-    fun open(r: Record) { editing = r; manual = true }
+    fun open(r: Record) { detail = r }
+    fun edit(r: Record) { detail = null; editing = r; manual = true }
     fun goMoney(view: String) { tab = "Money"; moneyView = view }
     fun askNotifications() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -172,6 +204,13 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(launchRequest) {
         when (launchRequest) { null -> {}; "add" -> { editing = null; manual = true }; "Money" -> goMoney("Transactions"); "Reminders", "Tasks" -> { tab = "Plan"; planView = launchRequest }; else -> tab = launchRequest }
         if (launchRequest != null) onLaunchHandled()
+    }
+    LaunchedEffect(Unit) {
+        if (!prefs.getBoolean("reviewCleanup1", false)) {
+            store.recheckReviews()
+            if (has(Manifest.permission.READ_SMS)) runCatching { store.importSms() }
+            prefs.edit().putBoolean("reviewCleanup1", true).apply()
+        }
     }
     // Phone notifications for every active reminder (cancelled when signed out)
     LaunchedEffect(cloud, reminders) { ReminderAlarms.sync(context, if (cloud == null) emptyList() else reminders) }
@@ -291,6 +330,7 @@ class MainActivity : ComponentActivity() {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             BankCard(a, b, lastActivity[a.name], hidden, Modifier.fillMaxWidth())
                             AccountCard(a, b, total, ar, summary(ar.within(range)), summary(ar), i, hidden, period.title(today, cal))
+                            TextButton(onClick = { fixing = a }) { Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Text("  Balance wrong? Correct it", color = limeText) }
                         }
                     }
                 }
@@ -414,7 +454,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    if (settings) SettingsSheet(user?.email ?: user?.displayName, syncOn, lastSync,
+    if (settings) SettingsSheet(user?.email ?: user?.displayName, syncOn, lastSync, theme = themeMode,
+        onTheme = { themeMode = it; prefs.edit().putString("theme", it).apply() },
+        pinOn = pinOn, onPin = { on -> if (on) pinSetup = true else pinRemove = true },
+        onRecheck = { scope.launch { busy = true; val n = store.recheckReviews(); val added = if (has(Manifest.permission.READ_SMS)) runCatching { store.importSms() }.getOrDefault(0) else 0; busy = false
+            say("Re-checked messages: removed $n, kept ${rows.count { it.kind == "REVIEW" }} for review") } },
         onSignIn = { settings = false; signIn = true }, onSignOut = { Cloud.signOut(context); say("Signed out") },
         onSync = { syncOn = it; prefs.edit().putBoolean("syncFinance", it).apply() }, hidden = hidden, cal = cal, enabled && has(Manifest.permission.RECEIVE_SMS), onClose = { settings = false }, onHide = { toggle() }, onCal = { setCal(it) },
         onAllow = { permissions.launch(perms) },
@@ -423,6 +467,25 @@ class MainActivity : ComponentActivity() {
         onBanks = { settings = false; goMoney("Accounts"); accountDialog = true },
         onExport = { settings = false; confirmExport = true })
     if (signIn) SignInSheet { signIn = false }
+    detail?.let { r ->
+        TicketSheet(r, hidden, onClose = { detail = null }, onEdit = { edit(r) },
+            onDelete = { scope.launch { if (r.pairedId != null) store.unpair(r); store.dao.remove(r.id); detail = null; say("Deleted") } })
+    }
+    if (pinSetup) PinSetupDialog(onClose = { pinSetup = false }) { pin -> Pin.set(context, pin); pinOn = true; pinSetup = false; say("PIN set. NEXA will ask for it when you open the app.") }
+    if (pinRemove) Dialog(onDismissRequest = { pinRemove = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        PinLockScreen(onUnlock = { Pin.clear(context); pinOn = false; pinRemove = false; say("PIN removed") })
+    }
+    fixing?.let { a ->
+        var text by remember(a) { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { fixing = null }, containerColor = raised, title = { Text("Correct ${a.name} balance") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Enter the balance your bank shows now. New SMS and transactions will continue from it.", color = muted, fontSize = 13.sp)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Current balance") }, prefix = { Text("ETB ") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+        }, confirmButton = { Button(enabled = parseMoney(text) != null, onClick = { scope.launch { store.correctBalance(a, parseMoney(text)!!); fixing = null; say("Balance updated") } }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { fixing = null }) { Text("Cancel") } })
+    }
     if (quickAdd) ModalBottomSheet(onDismissRequest = { quickAdd = false }, containerColor = card) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Add", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -523,7 +586,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
 @Composable internal fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ink)
-        if (action != null) TextButton(onClick = onAction) { Text(action, color = lime, fontWeight = FontWeight.SemiBold) }
+        if (action != null) TextButton(onClick = onAction) { Text(action, color = limeText, fontWeight = FontWeight.SemiBold) }
     }
 }
 @Composable internal fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
@@ -564,7 +627,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
 }
 @Composable internal fun StatTile(label: String, value: String, icon: ImageVector, color: Color, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(20.dp)).background(color).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = ink, modifier = Modifier.size(17.dp)) }
+        Box(Modifier.size(32.dp).clip(CircleShape).background(ink.copy(alpha = .08f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = ink, modifier = Modifier.size(17.dp)) }
         Column {
             Text(label, fontSize = 12.sp, color = muted, fontWeight = FontWeight.Medium)
             Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -768,7 +831,8 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
 }
 
 // ---------- Settings ----------
-@Composable internal fun SettingsSheet(account: String?, syncOn: Boolean, lastSync: Long, onSignIn: () -> Unit, onSignOut: () -> Unit, onSync: (Boolean) -> Unit,
+@Composable internal fun SettingsSheet(account: String?, syncOn: Boolean, lastSync: Long, theme: String, onTheme: (String) -> Unit, pinOn: Boolean, onPin: (Boolean) -> Unit,
+                                      onRecheck: () -> Unit, onSignIn: () -> Unit, onSignOut: () -> Unit, onSync: (Boolean) -> Unit,
                                       hidden: Boolean, cal: Cal, capturing: Boolean, onClose: () -> Unit, onHide: () -> Unit, onCal: (Cal) -> Unit,
                                       onAllow: () -> Unit, onImport: () -> Unit, onDisable: () -> Unit, onBanks: () -> Unit, onExport: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = card) {
@@ -794,6 +858,23 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                     }
                 }
             }
+            SettingGroup("Appearance") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("dark" to "Dark", "light" to "Light", "system" to "Phone").forEachIndexed { i, (v, l) ->
+                        SegmentedButton(selected = theme == v, onClick = { onTheme(v) }, shape = SegmentedButtonDefaults.itemShape(i, 3),
+                            colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                    }
+                }
+            }
+            SettingGroup("Security") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App PIN", fontWeight = FontWeight.Medium)
+                        Text(if (pinOn) "Asked when you open NEXA" else "Lock NEXA with a ${Pin.LENGTH}-digit PIN", fontSize = 12.sp, color = muted)
+                    }
+                    Switch(pinOn, onPin)
+                }
+            }
             SettingGroup("Months") {
                 Text("Months always start on day 1 of the calendar you choose.", fontSize = 13.sp, color = muted)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -817,6 +898,8 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 }
                 Button(onClick = onAllow, Modifier.fillMaxWidth()) { Text("Allow SMS & import history") }
                 OutlinedButton(onClick = onImport, Modifier.fillMaxWidth()) { Text("Import history again") }
+                OutlinedButton(onClick = onRecheck, Modifier.fillMaxWidth()) { Text("Re-check review messages") }
+                Text("Only messages with an amount and a money movement are kept. Bank ads and notices are skipped.", fontSize = 12.sp, color = muted)
                 if (capturing) TextButton(onClick = onDisable) { Text("Disable incoming capture", color = coral) }
             }
             SettingGroup("Data") {
@@ -974,21 +1057,24 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
     val items = listOf(Triple("Home", Icons.Default.Home, "Home"), Triple("Money", Icons.Default.SwapHoriz, "Money"), null,
         Triple("Goals", Icons.Default.Flag, "Goals"), Triple("Plan", Icons.Default.TaskAlt, "Plan"))
     Box(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(top = 22.dp).background(Color.White).navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            items.forEach { item ->
-                if (item == null) Spacer(Modifier.weight(1f)) else {
-                    val (id, icon, label) = item
-                    val sel = tab == id
-                    Column(Modifier.weight(1f).fillMaxHeight().clickable { onTab(id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(if (sel) Color(0xFF1F3D24) else Color.Transparent))
-                        Spacer(Modifier.height(9.dp))
-                        Icon(icon, label, tint = if (sel) Color(0xFF1F3D24) else Color(0xFF6B6B6B), modifier = Modifier.size(24.dp))
-                        Text(label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) Color(0xFF111111) else Color(0xFF6B6B6B))
+        Column(Modifier.fillMaxWidth().padding(top = 22.dp).background(card)) {
+            HorizontalDivider(color = line)
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                items.forEach { item ->
+                    if (item == null) Spacer(Modifier.weight(1f)) else {
+                        val (id, icon, label) = item
+                        val sel = tab == id
+                        Column(Modifier.weight(1f).fillMaxHeight().clickable { onTab(id) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(if (sel) limeText else Color.Transparent))
+                            Spacer(Modifier.height(9.dp))
+                            Icon(icon, label, tint = if (sel) limeText else muted, modifier = Modifier.size(24.dp))
+                            Text(label, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) ink else muted)
+                        }
                     }
                 }
             }
         }
-        Box(Modifier.align(Alignment.TopCenter).size(62.dp).clip(CircleShape).background(lime).border(5.dp, bg.copy(alpha = 0f), CircleShape).clickable(onClick = onCenter), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopCenter).size(62.dp).clip(CircleShape).background(lime).clickable(onClick = onCenter), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Add, "Add", tint = onLime, modifier = Modifier.size(30.dp))
         }
     }
