@@ -1,0 +1,68 @@
+[
+ {
+  "name": "BoA credit from telebirr",
+  "sender": "BOA",
+  "body": "Dear Nahom, your account 1*****79 was credited with ETB 3,000.00 from Telebirr by Reference DKS1RJLJ5P. Available Balance: ETB 3,177.23. Receipt: https://cs.bankofabyssinia.com/slip/?trx=FT263321M8WN10104 Feedback: https://example.et Link your Fayda: https://example.et For help, call 8397 (24/7 Toll-Free). Bank of Abyssinia.",
+  "kind": "INCOME",
+  "amount": 300000,
+  "balance": 317723,
+  "reference": "DKS1RJLJ5P",
+  "counterparty": "Telebirr",
+  "account": "79"
+ },
+ {
+  "name": "Awash transfer to other bank",
+  "sender": "Awash Bank",
+  "body": "Dear Customer , You have transferred to other bank ETB  1,000  To 136532979 (NAHOM MEKONNEN DEBEBE) In Bank of Abyssinia with charge of 6.50 VAT: 0.98  EDRRF 0.33 ETB. Your available Balance is  ETB 17,379.00. Receipt Link: https://awashpay.awashbank.com:8225/-2KL7JN9AX4-6QSD7B. Contact Center  8980. Help us do better – Please take our mini survey: https://shorturl.at/WISQB",
+  "kind": "EXPENSE",
+  "amount": 100000,
+  "fee": 683,
+  "vat": 98,
+  "balance": 1737900,
+  "counterparty": "Nahom Mekonnen Debebe · Bank of Abyssinia"
+ },
+ {
+  "name": "telebirr transfer",
+  "sender": "127",
+  "body": "Dear Nahom You have transferred ETB 250.00 to Akalnesh Alemu (2519****8436) on 04/12/2026 14:41:07. Your transaction number is DL464241GO. The service fee is  ETB 1.74 and  15% VAT on the service fee is ETB 0.26. Your current E-Money Account  balance is ETB 468.16. To download your payment information please click this link: https://transactioninfo.ethiotelecom.et/receipt/DL464241GO. Thank you for using telebirr Ethio telecom",
+  "kind": "EXPENSE",
+  "amount": 25000,
+  "fee": 174,
+  "vat": 26,
+  "balance": 46816,
+  "reference": "DL464241GO",
+  "counterparty": "Akalnesh Alemu"
+ },
+ {
+  "name": "Cash withdrawal (was debited with)",
+  "sender": "CBE",
+  "body": "Dear Nahom your Account 1*****5531 was debited with ETB 2,000.00. Your Current Balance is ETB 4,350.00. Thank you for Banking with CBE!",
+  "kind": "EXPENSE",
+  "amount": 200000,
+  "balance": 435000,
+  "category": "Cash withdrawal",
+  "account": "5531"
+ },
+ {
+  "name": "Debit to a person stays a payment",
+  "sender": "CBE",
+  "body": "Dear Nahom your Account 1*****5531 has been debited with ETB 500.00 transferred to Abebe Kebede on 08-Dec-2026. Your Current Balance is ETB 1,200.00",
+  "kind": "EXPENSE",
+  "amount": 50000,
+  "category": "People",
+  "counterparty": "Abebe Kebede",
+  "detect": false
+ },
+ {
+  "name": "Advert is ignored",
+  "sender": "CBE",
+  "body": "Get 20% cashback when you pay with CBE Birr! Download now https://cbe.example",
+  "kind": null
+ },
+ {
+  "name": "One-time code is ignored",
+  "sender": "CBE",
+  "body": "Your OTP is 482913. Do not share it. ETB 500.00 transfer pending.",
+  "kind": null
+ }
+]

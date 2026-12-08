@@ -188,7 +188,7 @@ function AddCourseModal({ onClose, onAdd }: { onClose: () => void; onAdd: (d: an
           </div>
           <div className="flex gap-3 mt-2">
             <button type="button" onClick={onClose} className="flex-1 py-3 rounded-2xl bg-[var(--color-surface-2)] text-sm font-semibold">Cancel</button>
-            <button type="submit" disabled={isLoading} className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60">{isLoading ? 'Saving...' : 'Add Course'}</button>
+            <button type="submit" disabled={isLoading} className="flex-1 py-3 rounded-2xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60">{isLoading ? 'Saving...' : 'Add Course'}</button>
           </div>
         </form>
       </div>
@@ -280,7 +280,7 @@ export default function Learning() {
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id as FilterTab)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-white'}`}>
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[#111111]'}`}>
             <tab.icon size={13} />{tab.label}
           </button>
         ))}
@@ -310,7 +310,7 @@ export default function Learning() {
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={() => updateProgress(course, -10)} disabled={updatingId === course.id} className="w-7 h-7 rounded-full bg-[var(--color-surface-2)] text-xs font-bold hover:bg-[var(--color-surface-hover)] transition-colors">-</button>
-                  <button onClick={() => updateProgress(course, 10)} disabled={updatingId === course.id} className="w-7 h-7 rounded-full bg-[var(--color-primary)] text-white text-xs font-bold hover:bg-[var(--color-primary-hover)] transition-colors">+</button>
+                  <button onClick={() => updateProgress(course, 10)} disabled={updatingId === course.id} className="w-7 h-7 rounded-full bg-[var(--color-primary)] text-[#111111] text-xs font-bold hover:bg-[var(--color-primary-hover)] transition-colors">+</button>
                 </div>
                 <button onClick={() => dbHelpers.deleteCourse(course.id)} className="w-7 h-7 rounded-full text-[var(--color-text-muted)] hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition-all opacity-0 group-hover:opacity-100">
                   <Trash2 size={12} />

@@ -103,7 +103,7 @@ export default function FocusMode() {
             <p className="text-sm text-[var(--color-text-subtle)] mb-10">Finished: {task.title}</p>
             <button
               onClick={() => navigate('/tasks')}
-              className="px-10 py-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-2xl font-bold shadow-xl shadow-indigo-500/30 hover:scale-105 transition-transform active:scale-95 text-lg"
+              className="px-10 py-4 bg-[var(--color-primary)] text-[#111111] rounded-2xl font-bold shadow-xl shadow-indigo-500/30 hover:scale-105 transition-transform active:scale-95 text-lg"
             >
               Back to Tasks
             </button>
@@ -153,7 +153,7 @@ export default function FocusMode() {
               </button>
               <button
                 onClick={() => setIsActive(!isActive)}
-                className="w-20 h-20 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-xl shadow-indigo-500/40 transition-all hover:scale-105 active:scale-95"
+                className="w-20 h-20 rounded-full bg-[var(--color-primary)] text-[#111111] flex items-center justify-center shadow-xl shadow-indigo-500/40 transition-all hover:scale-105 active:scale-95"
                 title={isActive ? 'Pause' : 'Start'}
               >
                 {isActive ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" className="ml-1" />}

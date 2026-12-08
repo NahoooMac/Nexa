@@ -1,4 +1,35 @@
-# NEXA — Hybrid Android source (prototype 0.4)
+# NEXA — Android app (1.0)
+
+NEXA is now a full native app: bank SMS finance plus Goals, Tasks and Reminders from Nexa web, synced with the same account.
+
+## What's in 1.0
+- **Five tabs:** Home, Money, Goals, Tasks, Reminders. The + button adapts to the tab; on Home it offers Transaction, Task, Reminder or Goal.
+- **Home:** current balance (latest bank balances) with a Today / This month / Last month / All time switch for money in and out; today's tasks and reminders; goals; accounts; recent transactions.
+- **Money:** the SMS finance engine (transactions, analytics, accounts) with day-1 monthly periods in the Gregorian or Ethiopian calendar.
+- **Goals:** savings goals (ETB target, update saved amount, or follow a bank account's balance) and life goals with steps.
+- **Tasks:** Today / Upcoming / No date / Done, priority star, due dates.
+- **Reminders:** phone notifications at the set time (with a Done button), daily/weekly repeats, kept after restart.
+- **Sync:** sign in with email or Google (same Firebase project as https://nexa-mauve-pi.vercel.app). Goals, tasks and reminders sync both ways. Bank transactions and balances go to the web Budget (Settings → "Send bank transactions to Nexa web" can turn this off). Messages waiting for review are never sent.
+- The Chrome-tab launcher is gone; `nexa-finance://open` still opens the app from the web Budget button.
+
+## One-time setup for Google sign-in
+Android only shows the Google account picker to registered apps. In the Firebase console (project **shebacine**) → Project settings → Your apps → Add app → Android: package `com.nexa.finance`, SHA-1 `C7:2E:3A:66:70:B1:14:FA:23:22:6D:BF:26:AD:6B:75:2B:9F:F6:63`. Email sign-in works without this.
+
+All builds (local and CI) are signed with `signing/nexa.keystore`, a debug key kept in the repo so that SHA-1 never changes and updates install over each other. Use a separate private key before publishing anywhere.
+
+## Firestore rules
+`goals`, `tasks`, `reminders` and `transactions` use the existing per-user rules. To show account balances on the web, allow `financeAccounts` the same way:
+
+```
+match /financeAccounts/{id} {
+  allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+  allow create, update: if request.auth != null && request.resource.data.userId == request.auth.uid;
+}
+```
+
+---
+
+# Earlier notes (prototype 0.4)
 
 On launch, NEXA opens the existing online productivity workspace at https://nexa-mauve-pi.vercel.app/ in a system browser Custom Tab. The Budget tab, spending shortcut and Quick Add finance action open the native private finance view through a fixed, data-free Android intent; an offline launcher is available by returning from the browser. Google/Firebase login stays browser-owned. The Android package retains no INTERNET permission and shares no finance data or credentials with the browser. Existing manual web budget records remain available in the ordinary web app but are not read in Android workspace mode. AI receives no private finance data.
 
@@ -12,8 +43,8 @@ Use the GitHub Actions debug build artifact or compile locally. Debug builds fro
 
 1. Install Android Studio from https://developer.android.com/studio and Android SDK Platform 35 through SDK Manager. Use JDK 17 and Gradle 8.9 (compatible with the pinned Android Gradle plugin 8.7.3).
 2. Extract this ZIP and open the root directory (the one containing settings.gradle.kts) as an existing Android Studio project. Allow Gradle sync; the first sync downloads build dependencies. If necessary, select a locally installed Gradle 8.9 distribution in Android Studio, or in a terminal with Gradle 8.9 available run `gradle wrapper --gradle-version 8.9` to generate the wrapper.
-3. Run `gradlew.bat testDebugUnitTest assembleDebug` (Windows) or `./gradlew testDebugUnitTest assembleDebug` (other systems). Alternatively use Android Studio's Build > Build APK(s).
-4. The debug APK is normally at app/build/outputs/apk/debug/app-debug.apk. Connect a test phone and use Android Studio Run or install the APK with the device's normal installer.
+3. Run `gradlew.bat testDebugUnitTest assembleRelease` (Windows) or `./gradlew testDebugUnitTest assembleRelease` (other systems). Use the release build for everyday use: the debug build is much slower. Alternatively use Android Studio's Build > Build APK(s).
+4. The APK is at app/build/outputs/apk/release/app-release.apk (signed with the project key, so it updates earlier installs). Connect a test phone and use Android Studio Run or install the APK with the device's normal installer.
 5. Open NEXA Finance. Use Settings > Allow SMS & import history. Android may grant one, both, or neither permission. Manual entry works without permission. Android marks READ_SMS and RECEIVE_SMS as hard-restricted; the installer must allowlist them. NEXA does not attempt to bypass permission restrictions.
 
 Windows alternative: after installing Android Studio and SDK 35, run `.\BUILD-APK.ps1` in PowerShell from the project directory. It downloads the official Gradle 8.9 distribution into this project if needed, checks the SHA-256, runs the unit tests and assembles the debug APK, then copies the APK to `NEXA-Finance.apk` in the project directory. It needs normal internet access to Gradle and Google's Android dependency repositories. It does not read or transmit SMS or financial records.

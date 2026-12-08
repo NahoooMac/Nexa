@@ -122,7 +122,7 @@ export default function Reminders() {
         </div>
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--color-primary)] text-[#111111] text-xs font-bold shadow-lg shadow-indigo-500/30 press-effect"
         >
           <Plus size={14} /> Add
         </button>
@@ -139,7 +139,7 @@ export default function Reminders() {
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
               activeTab === tab.id
-                ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30'
+                ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30'
                 : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)]'
             }`}
           >

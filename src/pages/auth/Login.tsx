@@ -50,7 +50,7 @@ export default function Login() {
           {/* Branding */}
           <div className="text-center">
             <div className="flex items-center justify-center gap-2 mb-5">
-              <div className="w-14 h-14 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-xl shadow-indigo-500/30">
+              <div className="w-14 h-14 bg-[var(--color-primary)] rounded-2xl flex items-center justify-center shadow-xl shadow-indigo-500/30">
                 <img src="/favicon.png" className="w-7 h-7 object-contain" alt="sparkle" />
               </div>
             </div>

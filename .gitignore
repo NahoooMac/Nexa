@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+ios/NEXA.xcodeproj/
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/NexaCore/.build/

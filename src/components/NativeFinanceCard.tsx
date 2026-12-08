@@ -17,14 +17,14 @@ export default function NativeFinanceCard() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg font-black text-white">Budget · Private Finance</h2>
-            <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-300 flex items-center gap-1"><Lock size={11} /> On device</span>
+            <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-300 flex items-center gap-1"><Lock size={11} /> Your account only</span>
           </div>
           <p className="text-sm text-slate-200/80 mt-1">Track Ethiopian bank SMS, ETB balances, fees, loans and transfers in the NEXA Android app.</p>
-          <p className="text-xs text-slate-300/80 mt-2">Bank records are stored only on your phone. They never sync to the web or AI insights.</p>
+          <p className="text-xs text-slate-300/80 mt-2">When you sign in to the NEXA app and keep sync on, its bank transactions and balances appear here under your account. Goals, tasks and reminders sync both ways.</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {isAndroid && <a href={FINANCE_INTENT} className="inline-flex justify-center items-center gap-2 px-4 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl text-sm text-white font-bold">
+        {isAndroid && <a href={FINANCE_INTENT} className="inline-flex justify-center items-center gap-2 px-4 py-3 bg-[var(--color-primary)] rounded-2xl text-sm text-[#111111] font-bold">
           Open Budget <ArrowUpRight size={16} />
         </a>}
         <a href={FINANCE_REPOSITORY} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-purple-200 underline underline-offset-4">

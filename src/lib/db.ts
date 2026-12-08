@@ -181,6 +181,13 @@ export const dbHelpers = {
     });
   },
 
+  subscribeToFinanceAccounts(callback: (accounts: any[]) => void) {
+    const q = query(collection(db, 'financeAccounts'), where('userId', '==', getUserId()));
+    return onSnapshot(q, snapshot => {
+      callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => a.name.localeCompare(b.name)));
+    }, () => callback([]));
+  },
+
   // ─── GOALS ─────────────────────────────────────────────────────────────────
 
   async addGoal(data: GoalData) {

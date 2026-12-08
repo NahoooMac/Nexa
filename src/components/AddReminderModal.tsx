@@ -74,7 +74,7 @@ export default function AddReminderModal({ onClose }: { onClose: () => void }) {
           </label>
           <div className="flex gap-3 mt-2">
             <button type="button" onClick={onClose} className="flex-1 py-3.5 rounded-xl bg-[var(--color-surface-2)] text-sm font-semibold transition-all active:scale-[0.98]">Cancel</button>
-            <button type="submit" disabled={isLoading} className="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60 transition-all active:scale-[0.98]">
+            <button type="submit" disabled={isLoading} className="flex-1 py-3.5 rounded-xl bg-[var(--color-primary)] text-[#111111] text-sm font-bold shadow-lg shadow-indigo-500/30 disabled:opacity-60 transition-all active:scale-[0.98]">
               {isLoading ? 'Saving...' : 'Set Reminder'}
             </button>
           </div>

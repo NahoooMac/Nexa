@@ -7,7 +7,7 @@ The asset sources below were reviewed in December 2026. The Chapa EthiopianLogos
 | Resource suffix | Source |
 |---|---|
 | `abay` | [Brand source](https://www.abaybanksc.com/wp-content/uploads/2024/03/abayBank_logo1-01.svg) |
-| `abyssinia` | [Brand source](https://github.com/Chapa-Et/ethiopianlogos/tree/main/logos/bank_of_abyssinia) |
+| `abyssinia` | [Brand source](https://play.google.com/store/apps/details?id=com.boa.boaMobileBanking) (official BoA Mobile app icon) |
 | `addis` | [Brand source](https://play.google.com/store/apps/details?id=com.eclectics.mobilebanking.addis) |
 | `ahadu` | [Brand source](https://ahadubank.com/wp-content/uploads/2020/02/ahdured-logomark.svg) |
 | `amhara` | [Brand source](https://www.amharabank.com.et/storage/2023/07/icon-300x300.png) |
@@ -20,7 +20,7 @@ The asset sources below were reviewed in December 2026. The Chapa EthiopianLogos
 | `cbe_birr` | [Brand source](https://github.com/Chapa-Et/ethiopianlogos/tree/main/logos/cbe_birr_normal) |
 | `cooperative` | [Brand source](https://coopbankoromia.com.et/wp-content/uploads/2020/09/cropped-favicon-192x192.png) |
 | `dashen` | [Brand source](https://dashenbanksc.com/wp-content/uploads/cropped-Dashen-Bank-sc-Logo-Square-192x192.jpg) |
-| `development_bank` | [Brand source](https://dbe.com.et/wp-content/uploads/2024/08/logo2-3.png) |
+| `development_bank` | [Brand source](https://www.dbe.com.et) (emblem cropped from the site logo) |
 | `ebirr` | [Brand source](https://play.google.com/store/apps/details?id=com.safarifone.ebirr) |
 | `enat` | [Brand source](https://www.enatbanksc.com/_next/image?url=%2F_next%2Fstatic%2Fmedia%2FEnat%20bank%20Logo%202.9535c37d.webp&w=96&q=75&dpl=dpl_5vW4MHTfofco1HJm7iU37aBwSUFi) |
 | `gadaa` | [Brand source](https://gadaabank.com.et/favicon.png) |

@@ -166,7 +166,7 @@ export default function Workouts() {
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id as FilterTab)}
-            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-white shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-white'}`}>
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all duration-200 ${activeTab === tab.id ? 'bg-[var(--color-primary)] text-[#111111] shadow-lg shadow-indigo-500/30' : 'bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[#111111]'}`}>
             <tab.icon size={13} />{tab.label}
           </button>
         ))}
@@ -202,7 +202,7 @@ export default function Workouts() {
               <div className="absolute bottom-0 left-0 p-5 z-20 w-full">
                 <div className="flex justify-between items-end">
                   <div>
-                    <span className="px-2 py-1 bg-[var(--color-primary)] text-white text-[10px] font-bold rounded-lg mb-2 inline-block uppercase tracking-wider">Latest</span>
+                    <span className="px-2 py-1 bg-[var(--color-primary)] text-[#111111] text-[10px] font-bold rounded-lg mb-2 inline-block uppercase tracking-wider">Latest</span>
                     <h2 className="text-xl font-black text-white">{latestWorkout.title}</h2>
                     <div className="flex items-center gap-4 text-xs text-gray-300 mt-1.5">
                       <span className="flex items-center gap-1"><Timer size={12} />{latestWorkout.duration} min</span>
@@ -318,7 +318,7 @@ export default function Workouts() {
                 <BarChart data={weeklyData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
                   <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#1e293b', borderRadius: '10px', fontSize: '12px' }} formatter={(v: any) => [`${v} min`, 'Duration']} />
+                  <Tooltip contentStyle={{ backgroundColor: '#161616', borderColor: '#2c2c2c', borderRadius: '10px', fontSize: '12px' }} formatter={(v: any) => [`${v} min`, 'Duration']} />
                   <Bar dataKey="duration" fill="#f43f5e" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>

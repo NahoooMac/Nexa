@@ -33,7 +33,7 @@ class FinanceTest {
         assertEquals(7550L,SmsParser.parse("NEWBANK",body,alias)?.amount)
         assertNull(SmsParser.parse("NEWBANK","OTP 111222. Paid ETB 75.50",alias))
         assertNull(SmsParser.parse("Awash Bank","Happy holidays from Awash!"))
-        assertEquals(Kind.REVIEW,SmsParser.parse("Awash Bank","Your current balance is unavailable")?.kind)
+        assertNull(SmsParser.parse("Awash Bank","Your current balance is unavailable")) // no amount: not a transaction
     }
     @Test fun cbeDebitWithFees() {
         val r=SmsParser.parse("CBE","Account ***1234 debited ETB 2,600.00. Fee ETB 1.00 VAT ETB 0.15 Available balance ETB 8,000.00 Ref ABC123")!!
@@ -56,7 +56,7 @@ class FinanceTest {
         assertNull(SmsParser.parse("CBE","OTP 123456. Do not share."))
         assertNull(SmsParser.parse("127","Verification code 123456. Payment ETB 100"))
         assertNull(SmsParser.parse("Friend","See you tomorrow"))
-        assertEquals(Kind.REVIEW,SmsParser.parse("CBE","Account balance notification")!!.kind)
+        assertNull(SmsParser.parse("CBE","Account balance notification")) // no amount: not a transaction
         assertEquals(Kind.REVIEW,SmsParser.parse("Unknown","Received ETB 123")!!.kind)
     }
     @Test fun transferCandidatesAndAmbiguity() {
