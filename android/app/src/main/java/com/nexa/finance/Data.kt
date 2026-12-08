@@ -211,6 +211,7 @@ class SmsReceiver : BroadcastReceiver() {
                 messages.groupBy { it.originatingAddress.orEmpty() }.forEach { (sender, parts) ->
                     Store(context).ingest(sender, parts.joinToString("") { it.messageBody.orEmpty() }, parts.first().timestampMillis)
                 }
+                NexaWidget.refreshNow(context)   // new balance on the home screen right away
             } finally { pending.finish() }
         }
     }

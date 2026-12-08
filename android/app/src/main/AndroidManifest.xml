@@ -24,6 +24,10 @@
             <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED"/></intent-filter>
         </receiver>
         <receiver android:name=".ReminderReceiver" android:exported="false"/>
+        <receiver android:name=".NexaWidget" android:exported="false" android:label="NEXA balance">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nexa_widget_info"/>
+        </receiver>
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

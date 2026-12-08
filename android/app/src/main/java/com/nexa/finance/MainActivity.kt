@@ -256,6 +256,8 @@ class MainActivity : ComponentActivity() {
     }
     // Phone notifications for every active reminder (cancelled when signed out)
     LaunchedEffect(cloud, reminders) { ReminderAlarms.sync(context, if (cloud == null) emptyList() else reminders) }
+    // Home-screen widget follows any change (edits, imports, month calendar)
+    LaunchedEffect(rows, accounts, cal) { kotlinx.coroutines.delay(800); NexaWidget.refresh(context) }
     // Bank transactions and balances → Nexa web
     LaunchedEffect(cloud, rows, accounts, syncOn) {
         if (cloud == null || !syncOn) return@LaunchedEffect
@@ -989,6 +991,13 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("Hide amounts", fontWeight = FontWeight.Medium); Text("Masks balances and charts", fontSize = 12.sp, color = muted) }
                     Switch(hidden, { onHide() })
+                }
+                val ctx = LocalContext.current
+                var widgetAmounts by remember { mutableStateOf(NexaWidget.showAmounts(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("Show amounts on widget", fontWeight = FontWeight.Medium)
+                        Text("Off: the home-screen widget shows ETB ••••", fontSize = 12.sp, color = muted) }
+                    Switch(widgetAmounts, { on -> widgetAmounts = on; NexaWidget.setShowAmounts(ctx, on) })
                 }
                 Text("NEXA reads SMS only with your permission. OTPs and message bodies are never saved. When you're signed in and sync is on, transaction amounts, accounts and balances are saved to your Nexa account.", fontSize = 12.sp, color = muted)
             }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXA balance widget, small sizes: balance and this month's spending. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_bg"
+    android:paddingHorizontal="14dp" android:paddingVertical="10dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="NEXA · Total balance" android:textColor="#C5F26B" android:textSize="11sp" android:textStyle="bold" android:maxLines="1"/>
+    <TextView android:id="@+id/w_balance" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="ETB ••••" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold"
+        android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium"/>
+    <TextView android:id="@+id/w_out" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="↑ Out this month  ETB ••••" android:textColor="#8E8E93" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

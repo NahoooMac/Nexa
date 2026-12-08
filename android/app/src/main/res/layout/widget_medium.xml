@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NEXA balance widget, 4x2 and larger: balance, this month in/out, latest transaction, quick add. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="NEXA" android:textColor="#C5F26B" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.08"/>
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+            android:text="Total balance" android:textColor="#8E8E93" android:textSize="12sp" android:maxLines="1"/>
+        <TextView android:id="@+id/w_add" android:layout_width="30dp" android:layout_height="30dp"
+            android:background="@drawable/widget_lime_circle" android:gravity="center" android:text="+"
+            android:textColor="#111111" android:textSize="19sp" android:textStyle="bold" android:contentDescription="Add transaction"/>
+    </LinearLayout>
+
+    <TextView android:id="@+id/w_balance" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="ETB ••••" android:textColor="#FFFFFF" android:textSize="26sp" android:textStyle="bold"
+        android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium"/>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+        <TextView android:id="@+id/w_in" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:background="@drawable/widget_chip" android:paddingHorizontal="10dp" android:paddingVertical="6dp"
+            android:text="↓ In  ETB ••••" android:textColor="#34D399" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/w_out" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:background="@drawable/widget_chip" android:paddingHorizontal="10dp" android:paddingVertical="6dp"
+            android:text="↑ Out  ETB ••••" android:textColor="#FF8A8A" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/w_latest_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:id="@+id/w_logo" android:layout_width="26dp" android:layout_height="26dp" android:scaleType="fitCenter" android:background="@drawable/widget_logo_bg" android:padding="3dp"
+            android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/w_latest" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:text="No transactions yet" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/w_latest_amount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" android:maxLines="1"/>
+    </LinearLayout>
+</LinearLayout>
