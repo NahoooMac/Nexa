@@ -20,14 +20,17 @@ public enum Insights {
     public static func of(now: [Record], before: [Record], daysElapsed: Int, daysInPeriod: Int) -> [Insight] {
         var out: [Insight] = []
         let spend = now.filter { $0.kind == "EXPENSE" }
-        let spendTotal = spend.reduce(0) { $0 + $1.amount }
-        let income = now.filter { $0.kind == "INCOME" }.reduce(0) { $0 + $1.amount }
-        let real = now.filter { $0.kind != "REVIEW" }
-        let fees = real.reduce(0) { $0 + $1.fee + $1.vat }
-        let feeCount = real.filter { $0.fee + $0.vat > 0 }.count
+        var spendTotal: Int64 = 0, income: Int64 = 0, fees: Int64 = 0, feeCount = 0
+        for r in now where r.kind != "REVIEW" {
+            if r.kind == "EXPENSE" { spendTotal += r.amount }
+            if r.kind == "INCOME" { income += r.amount }
+            if r.fee + r.vat > 0 { fees += r.fee + r.vat; feeCount += 1 }
+        }
         if spendTotal == 0 && fees == 0 { return [] }
 
-        let buckets = Dictionary(grouping: spend, by: bucket).mapValues { $0.reduce(0) { $0 + $1.amount } }.sorted { $0.value > $1.value }
+        var byBucket: [String: Int64] = [:]
+        for r in spend { byBucket[bucket(r), default: 0] += r.amount }
+        let buckets: [(key: String, value: Int64)] = byBucket.sorted { $0.value > $1.value }
         if let top = buckets.first {
             let share = pct(top.value, spendTotal)
             if (share >= 25 && buckets.count > 1) || buckets.count == 1 {
@@ -37,17 +40,27 @@ public enum Insights {
             }
         }
 
-        let prev = Dictionary(grouping: before.filter { $0.kind == "EXPENSE" }, by: bucket).mapValues { $0.reduce(0) { $0 + $1.amount } }
-        if let r = buckets.map({ (name: $0.key, amt: $0.value, old: prev[$0.key] ?? 0) })
-            .filter({ $0.old > 0 && $0.amt - $0.old >= 50_000 && $0.amt >= $0.old * 13 / 10 })
-            .max(by: { $0.amt - $0.old < $1.amt - $1.old }) {
-            out.append(Insight(kind: .rising, title: "\(r.name) is up \(pct(r.amt - r.old, r.old))%",
-                body: "You spent \(money(r.amt)) on \(r.name), \(money(r.amt - r.old)) more than the period before. Going back to your usual would save \(money(r.amt - r.old)).",
-                saving: r.amt - r.old))
+        // What grew compared with the period before (+30% and at least ETB 500 more)
+        var prev: [String: Int64] = [:]
+        for r in before where r.kind == "EXPENSE" { prev[bucket(r), default: 0] += r.amount }
+        var rising: (name: String, amt: Int64, old: Int64)? = nil
+        for entry in buckets {
+            let old: Int64 = prev[entry.key] ?? 0
+            let grew: Int64 = entry.value - old
+            guard old > 0, grew >= 50_000, entry.value >= old * 13 / 10 else { continue }
+            if rising == nil || grew > rising!.amt - rising!.old { rising = (entry.key, entry.value, old) }
+        }
+        if let r = rising {
+            let more: Int64 = r.amt - r.old
+            out.append(Insight(kind: .rising, title: "\(r.name) is up \(pct(more, r.old))%",
+                body: "You spent \(money(r.amt)) on \(r.name), \(money(more)) more than the period before. Going back to your usual would save \(money(more)).",
+                saving: more))
         }
 
-        let people = Dictionary(grouping: spend.filter { $0.counterparty != nil }, by: { $0.counterparty!.components(separatedBy: " · ")[0] })
-            .filter { $0.value.count >= 3 }
+        // Who you send to most often (many small payments add up)
+        var people: [String: [Record]] = [:]
+        for r in spend { if let c = r.counterparty { people[c.components(separatedBy: " · ")[0], default: []].append(r) } }
+        people = people.filter { $0.value.count >= 3 }
         func total(_ list: [Record]) -> Int64 { list.reduce(Int64(0)) { sum, r in sum + r.amount } }
         if let p = people.max(by: { a, b in total(a.value) < total(b.value) }) {
             let amt = total(p.value)
@@ -61,10 +74,13 @@ public enum Insights {
         }
 
         if daysElapsed >= 3 && daysElapsed < daysInPeriod && spendTotal > 0 {
-            let projected = (spendTotal + fees) * Int64(daysInPeriod) / Int64(daysElapsed)
-            let lastTotal = before.filter { $0.kind == "EXPENSE" }.reduce(0) { $0 + $1.amount } + before.filter { $0.kind != "REVIEW" }.reduce(0) { $0 + $1.fee + $1.vat }
+            let soFar: Int64 = spendTotal + fees
+            let projected: Int64 = soFar * Int64(daysInPeriod) / Int64(daysElapsed)
+            var lastTotal: Int64 = 0
+            for r in before where r.kind != "REVIEW" { lastTotal += r.fee + r.vat + (r.kind == "EXPENSE" ? r.amount : 0) }
             let vs = lastTotal > 0 ? " (last period: \(money(lastTotal)))" : ""
-            let daily = lastTotal > spendTotal + fees ? money((lastTotal - spendTotal - fees) / Int64(daysInPeriod - daysElapsed)) + " a day." : "you're already past it."
+            let left: Int64 = lastTotal - soFar
+            let daily: String = left > 0 ? money(left / Int64(daysInPeriod - daysElapsed)) + " a day." : "you're already past it."
             out.append(Insight(kind: .pace, title: "On track to spend \(money(projected))",
                 body: "At your pace so far, this period ends at about \(money(projected))\(vs). Daily budget to stay at last period's level: \(daily)", saving: 0))
         }
