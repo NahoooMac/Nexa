@@ -126,6 +126,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = scheme) {
                 Box(Modifier.fillMaxSize().background(bg)) {
                     FinanceApp(launch.value) { launch.value = null }
+                    // New version prompt (optional dialog, or a full screen when the version is too old)
+                    val ctx = LocalContext.current
+                    UpdateGate(UpdateCheck.request) { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show() }
                     if (locked) PinLockScreen(onUnlock = { locked = false })
                 }
             }
@@ -1015,6 +1018,7 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
             SettingGroup("Data") {
                 SettingLink(Icons.Default.AccountBalance, "Manage banks & SMS senders", onBanks)
                 SettingLink(Icons.Default.FileDownload, "Export all transactions (CSV)", onExport)
+                SettingLink(Icons.Default.SystemUpdate, "Check for updates · you have ${BuildConfig.VERSION_NAME}") { UpdateCheck.request++ }
                 val ctx = LocalContext.current
                 var crash by remember { mutableStateOf(CrashNote.last(ctx)) }
                 crash?.let { report ->

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only NEXA's own download folder is shared, and only with the system installer. -->
+<paths><external-files-path name="updates" path="Download/"/></paths>

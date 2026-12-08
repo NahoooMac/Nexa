@@ -80,3 +80,32 @@ On a test Android device/emulator, verify onboarding when each permission is gra
 - Exact bank templates, aliases, balance checkpoints, combined fees, account identity and loan semantics require real-template validation. Multiple accounts without distinguishable suffixes can be grouped. Incoming broadcast timestamp and inbox timestamp may differ; reference IDs or identical fingerprints deduplicate, so messages without IDs can occasionally duplicate. Deleting an imported record followed by re-import can recreate it.
 - The receiver performs small local transactions; OS delivery can vary. The import is user-triggered and can be rerun after interruption. The app is not a bank and must not be used as the sole source of financial truth.
 - Scope is a personal prototype; no remote backup, sync, bank integration, Play Store publication, or tested release signing.
+
+
+## Publishing an update (in-app update prompt)
+
+NEXA checks Firestore `appConfig/android` each time it opens. If a newer version is listed it shows
+**Update / Later**; if the user's version is below `minVersionCode` it shows a full "Please update" screen.
+The update downloads inside the app, is checked (must be NEXA, newer, and signed with the same key) and
+Android's installer finishes it. Data is kept.
+
+One-time setup in Firebase console → Firestore → Rules, add:
+
+```
+match /appConfig/{doc} {
+  allow read: if true;     // everyone can see the latest version, even signed out
+  allow write: if false;   // only you, from the Firebase console
+}
+```
+
+Each release:
+
+1. Raise `versionCode` / `versionName` in `app/build.gradle.kts` and build the release APK.
+2. Upload it somewhere with a public https link. With the GitHub CLI:
+   `scripts/publish-android-update.sh app/build/outputs/apk/release/app-release.apk "What's new"`
+   (a private repo's release files need sign-in, so use a public repo or another host).
+3. Firebase console → Firestore → collection `appConfig`, document `android`, fields:
+   `latestVersionCode` (number), `latestVersionName` (string), `apkUrl` (string), `notes` (string),
+   `minVersionCode` (number, 0 unless you must force everyone off an old version).
+
+Every update must be signed with the same key as the installed app, or Android refuses it.
