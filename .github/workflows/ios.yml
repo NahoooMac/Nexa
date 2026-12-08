@@ -1,0 +1,41 @@
+name: iPhone app
+
+on:
+  push:
+    paths: ["ios/**", "fixtures/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the money rules (shared bank-message fixtures)
+        working-directory: ios/NexaCore
+        run: swift test
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for iPhone (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project NEXA.xcodeproj -scheme NEXA -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package unsigned IPA (sign it when installing, e.g. with Sideloadly)
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/NEXA.app Payload/
+          zip -qry NEXA-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXA-iPhone-unsigned
+          path: ios/NEXA-unsigned.ipa
