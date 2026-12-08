@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); refreshZone()
         if (Pin.isSet(this) && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt >= Pin.lockAfter(this) * 1000L) locked = true }
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashNote.install(this)
         read(intent)
         locked = Pin.isSet(this)
         enableEdgeToEdge(
@@ -196,6 +198,16 @@ class MainActivity : ComponentActivity() {
     val visibleSummary = remember(visible) { summary(visible) }
     val visibleDays = remember(visible) { visible.groupBy { localDate(it.date) }.map { (d, rs) -> Triple(d, rs, summary(rs)) } }
     val rangeSummary = remember(inRange) { summary(inRange) }
+    val tips = remember(inRange, rows, range, today) {
+        val start = range.start; val end = range.endExclusive
+        if (start == null || end == null) Insights.of(inRange, emptyList(), 1, 1)
+        else {
+            val (ps, pe) = Insights.previous(start, end)
+            val total = java.time.temporal.ChronoUnit.DAYS.between(start, end).toInt()
+            val elapsed = java.time.temporal.ChronoUnit.DAYS.between(start, minOf(end, today.plusDays(1))).toInt().coerceIn(1, total)
+            Insights.of(inRange, rows.filter { localDate(it.date).let { d -> !d.isBefore(ps) && d.isBefore(pe) } }, elapsed, total)
+        }
+    }
     val pairs by produceState(emptyList<Pair<String, String>>(), rows) {
         value = withContext(Dispatchers.Default) {
             val since = System.currentTimeMillis() - 90L * 86_400_000
@@ -290,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                         Icon(Icons.Default.SwapHoriz, null, tint = muted)
                                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                             Text("${x.account} → ${y.account}", fontWeight = FontWeight.Medium)
-                                            Text("${etb(x.amount, hidden)} · ${gFmt(localDate(x.date), "MMM d, h:mm a")}", color = muted, fontSize = 12.sp)
+                                            Text("${etb(x.amount, hidden)} · ${Instant.ofEpochMilli(x.date).atZone(ZoneId.systemDefault()).format(rowDateFmt)}", color = muted, fontSize = 12.sp)
                                         }
                                         FilledTonalButton(onClick = { scope.launch { store.pair(a, b) } }) { Text("Confirm") }
                                     }
@@ -323,6 +335,7 @@ class MainActivity : ComponentActivity() {
                             StatTile("Fees & VAT", etb(s.fees, hidden), Icons.Default.Percent, sand, Modifier.weight(1f))
                         }
                     }
+                    if (tips.isNotEmpty()) item { SavingsTips(tips, hidden) { tab = "Goals" } }
                     item { AnalyticsTrend(rows, today, cal, period, hidden) { period = Period.Month(it) } }
                     item { CategoryPanel("Where your money goes", inRange.filter { it.kind == "EXPENSE" }, hidden, true) }
                     item { CategoryPanel("Where your money comes from", inRange.filter { it.kind == "INCOME" }, hidden, false) }
@@ -417,7 +430,10 @@ class MainActivity : ComponentActivity() {
                 return@Scaffold
             }
         }
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // Opening another view (e.g. Analytics → Fees) starts at the top instead of keeping a deep scroll position.
+        LaunchedEffect(tab, moneyView, planView, filter) { listState.scrollToItem(0) }
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape), color = lime, trackColor = mint) }
             when (tab) {
@@ -698,7 +714,7 @@ private fun greeting() = when (LocalTime.now().hour) { in 5..11 -> "Good morning
         if (s.income != 0L || s.spending != 0L) Text((if (net >= 0) "+" else "−") + etb(kotlin.math.abs(net), hidden), fontSize = 12.sp, color = if (net >= 0) green else muted, fontWeight = FontWeight.SemiBold)
     }
 }
-private val rowDateFmt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)
+internal val rowDateFmt = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)
 private val rowTimeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 @Composable internal fun TxRow(r: Record, hidden: Boolean, showDate: Boolean = true, edit: () -> Unit) {
     val k = kindStyle(r.kind)
@@ -835,6 +851,41 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
         }
     }
 }
+/** "Ways to save": what you spend most on, what grew, fees, pace and how much you kept. */
+@Composable internal fun SavingsTips(tips: List<Insight>, hidden: Boolean, onGoal: () -> Unit) {
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(lime), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Lightbulb, null, tint = onLime, modifier = Modifier.size(18.dp)) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text("Ways to save", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("From your spending in this period", fontSize = 12.sp, color = muted)
+            }
+        }
+        tips.forEach { t ->
+            val (icon, tint, back) = when (t.kind) {
+                Insight.Kind.TOP -> Triple(Icons.Default.PieChart, coral, peach)
+                Insight.Kind.RISING -> Triple(Icons.AutoMirrored.Filled.TrendingUp, coral, peach)
+                Insight.Kind.PERSON -> Triple(Icons.Default.Person, indigo, lilac)
+                Insight.Kind.FEES -> Triple(Icons.Default.Percent, amber, sand)
+                Insight.Kind.PACE -> Triple(Icons.Default.Speed, indigo, lilac)
+                Insight.Kind.RATE -> Triple(Icons.Default.Savings, amber, sand)
+                Insight.Kind.GOOD -> Triple(Icons.Default.Savings, green, mint)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(back), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp)) }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (hidden) t.title.replace(Regex("ETB [0-9,]+"), "ETB ••••") else t.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = ink)
+                    Text(if (hidden) t.body.replace(Regex("ETB [0-9,]+"), "ETB ••••") else t.body, fontSize = 13.sp, color = muted)
+                    if (t.kind == Insight.Kind.RATE || t.kind == Insight.Kind.GOOD)
+                        Text("Start a savings goal →", color = limeText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onGoal))
+                }
+            }
+        }
+    }
+}
 @Composable internal fun CategoryPanel(title: String, rows: List<Record>, hidden: Boolean, donut: Boolean) {
     val data = rows.groupBy { it.category }.mapValues { it.value.sumOf { r -> r.amount } }.entries.sortedByDescending { it.value }
     val total = data.sumOf { it.value }.coerceAtLeast(1)
@@ -955,6 +1006,16 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
             SettingGroup("Data") {
                 SettingLink(Icons.Default.AccountBalance, "Manage banks & SMS senders", onBanks)
                 SettingLink(Icons.Default.FileDownload, "Export all transactions (CSV)", onExport)
+                val ctx = LocalContext.current
+                var crash by remember { mutableStateOf(CrashNote.last(ctx)) }
+                crash?.let { report ->
+                    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                    SettingLink(Icons.Default.BugReport, "Copy last crash report") {
+                        clip.setText(androidx.compose.ui.text.AnnotatedString(report))
+                        android.widget.Toast.makeText(ctx, "Crash report copied: paste it to Claude", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    SettingLink(Icons.Default.DeleteOutline, "Clear crash report") { CrashNote.clear(ctx); crash = null }
+                }
             }
         }
     }
