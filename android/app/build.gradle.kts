@@ -11,8 +11,8 @@ android {
         applicationId = "com.nexa.finance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.4.1"
+        versionCode = 16
+        versionName = "1.4.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Nexa web's Firebase project (shebacine). These values are public web-client configuration.
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBgkLFXc2oWppSauu-4nAYsyZHhxZctiGk\"")

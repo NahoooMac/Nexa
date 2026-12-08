@@ -69,4 +69,18 @@ class SmsRulesTest {
         assertEquals(1_74L, p.fee); assertEquals(26L, p.vat); assertEquals(468_16L, p.balance)
         assertEquals("DL464241GO", p.reference); assertEquals("Akalnesh Alemu", p.counterparty)
     }
+
+    @Test fun debitedWithMeansCashWithdrawal() {
+        val p = SmsParser.parse("CBE", "Dear Nahom your Account 1*****5531 was debited with ETB 2,000.00. Your Current Balance is ETB 4,350.00. Thank you for Banking with CBE!")!!
+        assertEquals(Kind.EXPENSE, p.kind); assertEquals(2_000_00L, p.amount); assertEquals("Cash withdrawal", p.category)
+        val q = SmsParser.parse("BOA", "Dear Nahom, your account 1*****79 has been debited with ETB 500.00. Available Balance: ETB 2,677.23. Bank of Abyssinia.")!!
+        assertEquals("Cash withdrawal", q.category)
+    }
+
+    @Test fun debitWithReceiverStaysAPayment() {
+        val p = SmsParser.parse("CBE", "Dear Nahom your Account 1*****5531 has been debited with ETB 500.00 transferred to Abebe Kebede on 08-Dec-2026. Your Current Balance is ETB 1,200.00")!!
+        assertEquals("People", p.category)
+        val q = SmsParser.parse("CBE", "Dear Nahom your Account 1*****5531 has been debited with ETB 300.00 for payment to Ethio telecom. Your Current Balance is ETB 900.00")!!
+        assertEquals("People", q.category)
+    }
 }

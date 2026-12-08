@@ -216,7 +216,8 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
     val who = r.counterparty?.substringBefore(" · ")
     return when (r.kind) {
         "INCOME" -> TicketText("You received $amt", "Money in to your $acc account", "Received", true, who?.let { "from $it" })
-        "EXPENSE" -> TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true, who?.let { "to $it" })
+        "EXPENSE" -> if (r.category == "Cash withdrawal") TicketText("You withdrew $amt in cash", "Cash out from your $acc account (ATM or branch)", "Withdrawn", true)
+            else TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true, who?.let { "to $it" })
         "TRANSFER" -> if (r.transferDirection == "IN") TicketText("You moved in $amt", "From your other account to $acc", "Own transfer", true)
                       else TicketText("You moved out $amt", "From $acc to your other account", "Own transfer", true)
         "LOAN" -> TicketText("Loan received: $amt", "Paid into your $acc account", "Loan", true)

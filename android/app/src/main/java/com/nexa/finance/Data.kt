@@ -111,7 +111,9 @@ class Store(private val context: Context) {
                 if (previous.source == "SMS" && previous.kind == row.kind && previous.amount == row.amount) {
                     val filled = previous.copy(counterparty = previous.counterparty ?: row.counterparty,
                         balance = previous.balance ?: row.balance, reference = previous.reference ?: row.reference,
-                        fee = if (previous.fee == 0L) row.fee else previous.fee, vat = if (previous.vat == 0L) row.vat else previous.vat)
+                        fee = if (previous.fee == 0L) row.fee else previous.fee, vat = if (previous.vat == 0L) row.vat else previous.vat,
+                        // Older versions filed "was debited with" cash withdrawals as payments to people.
+                        category = if (previous.category == "People" && row.category == "Cash withdrawal") row.category else previous.category)
                     if (filled != previous) dao.save(filled)
                 }
                 return@withTransaction false

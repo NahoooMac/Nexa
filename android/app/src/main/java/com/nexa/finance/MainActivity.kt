@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putBoolean("reviewCleanup1", true).apply()
         }
         // 1.3: read the inbox again once so older messages get from/to, fees and balances with the new rules.
-        if (has(Manifest.permission.READ_SMS)) { busy = true; store.refreshOnce("refresh130"); busy = false }
+        if (has(Manifest.permission.READ_SMS)) { busy = true; store.refreshOnce("refresh130"); store.refreshOnce("refresh142"); busy = false }
         // 1.4: merge split accounts, remove double-saved messages, pair moves between your own accounts.
         store.reconcileOnce("reconcile140").let { n -> if (n > 0) say("Fixed $n double-counted item${if (n == 1) "" else "s"}: repeated accounts, copies and own transfers") }
     }

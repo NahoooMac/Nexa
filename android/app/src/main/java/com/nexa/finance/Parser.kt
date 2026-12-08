@@ -80,6 +80,9 @@ internal fun counterpartyOf(body: String, kind: Kind): String? {
     return null
 }
 
+private val cashDebit = Regex("(?i)\\b(?:was|has\\s+been|is)\\s+debited\\s+with\\b")
+private val notCash = Regex("(?i)\\b(?:transferr?ed|transfer|sent|paid|payment|purchase[ds]?|merchant|bill|airtime|top\\s*-?up|to\\s+(?:account|a/c|acc))\\b")
+
 abstract class ExplicitTemplate(override val provider: String, private val aliases: Set<String>) : BankParser {
     override fun accepts(sender: String) = BankDirectory.normalize(sender) in aliases
     override fun parse(body: String): Parsed? {
@@ -96,16 +99,18 @@ abstract class ExplicitTemplate(override val provider: String, private val alias
         val account = Regex("(?i)(\\b(?:to|from|into|beneficiary|receiver|of)\\s+(?:the\\s+)?)?\\b(?:account|wallet|a/c)\\s*(?:no\\.?|number|:)?\\s*([0-9]*[*xX]*[0-9]{2,})")
             .findAll(body).firstOrNull { it.groupValues[1].isEmpty() }?.groupValues?.get(2)?.takeLast(4).orEmpty()
         val ref = referenceOf(body)
+        val who = counterpartyOf(body, first.first)
         val category = when {
             body.contains("withdraw", true) -> "Cash withdrawal"
+            // "was debited with ETB …" with no receiver, transfer or payment named = cash taken out at an ATM or branch.
+            first.first == Kind.EXPENSE && who == null && cashDebit.containsMatchIn(body) && !notCash.containsMatchIn(body) -> "Cash withdrawal"
             body.contains("airtime", true) -> "Airtime & data"
             body.contains("utility", true) -> "Utilities"
             first.first == Kind.EXPENSE || first.first == Kind.INCOME -> "People"
             else -> "Loans"
         }
         val fee = (value(body, "service fee|transaction fee|fee|charge") ?: 0) + (value(body, "EDRRF") ?: 0)
-        return Parsed(provider, first.first, first.second, fee, value(body, "VAT") ?: 0, balanceOf(body), account, ref, category,
-            counterpartyOf(body, first.first))
+        return Parsed(provider, first.first, first.second, fee, value(body, "VAT") ?: 0, balanceOf(body), account, ref, category, who)
     }
 }
 class CbeParser : ExplicitTemplate("CBE", setOf("cbe","commercialbankofethiopia"))
