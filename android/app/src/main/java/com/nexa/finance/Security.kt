@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +50,11 @@ object Pin {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         prefs(c).edit().putString("pinSalt", salt.joinToString("") { "%02x".format(it) }).putString("pinHash", hash(pin, salt)).putInt("fails", 0).apply()
     }
-    fun clear(c: Context) = prefs(c).edit().remove("pinHash").remove("pinSalt").remove("fails").remove("lockedUntil").apply()
+    fun clear(c: Context) = prefs(c).edit().remove("pinHash").remove("pinSalt").remove("fails").remove("lockedUntil").remove("biometric").apply()
+    /** Fingerprint / face unlock on top of the PIN (the PIN always stays as the fallback). */
+    fun biometricOn(c: Context) = isSet(c) && prefs(c).getBoolean("biometric", false)
+    fun setBiometric(c: Context, on: Boolean) = prefs(c).edit().putBoolean("biometric", on).apply()
+    fun resetFails(c: Context) = prefs(c).edit().putInt("fails", 0).remove("lockedUntil").apply()
     fun check(c: Context, pin: String): Boolean {
         val p = prefs(c)
         val salt = p.getString("pinSalt", null)?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray() ?: return false
@@ -74,15 +79,17 @@ object Pin {
     fun waitMillis(c: Context) = (prefs(c).getLong("lockedUntil", 0) - System.currentTimeMillis()).coerceAtLeast(0)
 }
 
-@Composable private fun Keypad(onDigit: (Char) -> Unit, onBack: () -> Unit, enabled: Boolean) {
+@Composable private fun Keypad(onDigit: (Char) -> Unit, onBack: () -> Unit, enabled: Boolean, onBiometric: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        listOf("123", "456", "789", " 0<").forEach { row ->
+        listOf("123", "456", "789", (if (onBiometric != null) "b" else " ") + "0<").forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 row.forEach { ch ->
                     Box(Modifier.size(72.dp).clip(CircleShape).background(if (ch == ' ') androidx.compose.ui.graphics.Color.Transparent else raised)
-                        .clickable(enabled = enabled && ch != ' ') { if (ch == '<') onBack() else onDigit(ch) }, contentAlignment = Alignment.Center) {
+                        .clickable(enabled = (enabled || ch == 'b') && ch != ' ') { when (ch) { '<' -> onBack(); 'b' -> onBiometric?.invoke(); else -> onDigit(ch) } },
+                        contentAlignment = Alignment.Center) {
                         when (ch) {
                             '<' -> Icon(Icons.AutoMirrored.Filled.Backspace, "Delete", tint = ink)
+                            'b' -> Icon(Icons.Default.Fingerprint, "Unlock with fingerprint or face", tint = limeText, modifier = Modifier.size(32.dp))
                             ' ' -> {}
                             else -> Text("$ch", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = ink)
                         }
@@ -100,8 +107,15 @@ object Pin {
 }
 
 /** Full-screen lock shown over the app until the right PIN is entered. */
-@Composable internal fun PinLockScreen(onUnlock: () -> Unit) {
+@Composable internal fun PinLockScreen(onUnlock: () -> Unit, allowBiometric: Boolean = true) {
     val context = LocalContext.current
+    // Fingerprint / face first (if turned on); the keypad stays for the PIN.
+    val bio = allowBiometric && Pin.biometricOn(context) && Biometric.status(context) == Biometric.Status.READY
+    fun askBiometric() {
+        val activity = context.findActivity() ?: return
+        Biometric.prompt(activity, "Unlock NEXA", "Use your fingerprint or face") { ok -> if (ok) { Pin.resetFails(context); onUnlock() } }
+    }
+    LaunchedEffect(bio) { if (bio) { delay(350); askBiometric() } }
     val scope = rememberCoroutineScope()
     var entry by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -136,7 +150,7 @@ object Pin {
         Spacer(Modifier.height(10.dp))
         Keypad(onDigit = { d ->
             if (entry.length < Pin.LENGTH) { entry += d; message = null; if (entry.length == Pin.LENGTH) submit(entry) }
-        }, onBack = { entry = entry.dropLast(1) }, enabled = wait == 0L && !checking)
+        }, onBack = { entry = entry.dropLast(1) }, enabled = wait == 0L && !checking, onBiometric = if (bio) ({ askBiometric() }) else null)
         TextButton(onClick = { forgot = true }, modifier = Modifier.padding(top = 18.dp)) { Text("Forgot PIN?", color = muted) }
     }
     if (forgot) ForgotPinDialog(onClose = { forgot = false }) { Pin.clear(context); forgot = false; onUnlock() }
@@ -210,4 +224,40 @@ object Pin {
             TextButton(onClick = onClose, modifier = Modifier.padding(top = 8.dp)) { Text("Cancel", color = muted) }
         }
     }
+}
+
+/** Android's own fingerprint / face screen (Android 10+). NEXA never sees the fingerprint or face, only "yes, it's the owner". */
+object Biometric {
+    enum class Status { READY, NOT_ENROLLED, UNSUPPORTED }
+    // Weak includes the face unlock most phones have; strong is fingerprint and secure face.
+    private val authenticators = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+    fun status(c: Context): Status {
+        if (android.os.Build.VERSION.SDK_INT < 29) return Status.UNSUPPORTED
+        val bm = c.getSystemService(android.hardware.biometrics.BiometricManager::class.java) ?: return Status.UNSUPPORTED
+        val r = if (android.os.Build.VERSION.SDK_INT >= 30) bm.canAuthenticate(authenticators) else @Suppress("DEPRECATION") bm.canAuthenticate()
+        return when (r) {
+            android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS -> Status.READY
+            android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> Status.NOT_ENROLLED
+            else -> Status.UNSUPPORTED
+        }
+    }
+
+    fun prompt(activity: android.app.Activity, title: String, subtitle: String, done: (Boolean) -> Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { done(false); return }
+        val executor = activity.mainExecutor
+        val builder = android.hardware.biometrics.BiometricPrompt.Builder(activity).setTitle(title).setSubtitle(subtitle)
+            .setNegativeButton("Use PIN", executor) { _, _ -> done(false) }
+        if (android.os.Build.VERSION.SDK_INT >= 30) builder.setAllowedAuthenticators(authenticators)
+        builder.build().authenticate(android.os.CancellationSignal(), executor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) = done(true)
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = done(false)
+        })
+    }
+}
+
+internal fun Context.findActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
+    return null
 }

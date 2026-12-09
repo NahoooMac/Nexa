@@ -524,9 +524,10 @@ class MainActivity : ComponentActivity() {
         TicketSheet(r, hidden, onClose = { detail = null }, onEdit = { edit(r) },
             onDelete = { scope.launch { if (r.pairedId != null) store.unpair(r); store.dao.remove(r.id); detail = null; say("Deleted") } })
     }
-    if (pinSetup) PinSetupDialog(onClose = { pinSetup = false }) { pin -> pinSetup = false; scope.launch { Pin.setAsync(context, pin); pinOn = true; say("PIN set. NEXA will ask for it when you open the app.") } }
+    if (pinSetup) PinSetupDialog(onClose = { pinSetup = false }) { pin -> pinSetup = false; scope.launch { Pin.setAsync(context, pin); pinOn = true; say(if (Biometric.status(context) == Biometric.Status.READY) "PIN set. You can also turn on fingerprint or face unlock in Security." else "PIN set. NEXA will ask for it when you open the app.") } }
     if (pinRemove) Dialog(onDismissRequest = { pinRemove = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        PinLockScreen(onUnlock = { Pin.clear(context); pinOn = false; pinRemove = false; say("PIN removed") })
+        // Removing the PIN needs the PIN itself, not a fingerprint
+        PinLockScreen(onUnlock = { Pin.clear(context); pinOn = false; pinRemove = false; say("PIN removed") }, allowBiometric = false)
     }
     fixing?.let { a ->
         var text by remember(a) { mutableStateOf("") }
@@ -969,6 +970,27 @@ internal fun initials(name: String) = name.split(" ", "(").filter { it.isNotBlan
                 }
                 if (pinOn) {
                     val ctx = LocalContext.current
+                    // Fingerprint / face unlock (Android 10+). Turning it on asks for a fingerprint/face once to confirm.
+                    val bioStatus = remember { Biometric.status(ctx) }
+                    if (bioStatus != Biometric.Status.UNSUPPORTED) {
+                        var bioOn by remember { mutableStateOf(Pin.biometricOn(ctx)) }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                            Icon(Icons.Default.Fingerprint, null, tint = limeText, modifier = Modifier.size(22.dp))
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text("Unlock with fingerprint or face", fontWeight = FontWeight.Medium)
+                                Text(if (bioStatus == Biometric.Status.NOT_ENROLLED) "Add a fingerprint or face in your phone's settings first"
+                                    else "Your PIN still works if it doesn't recognise you", fontSize = 12.sp, color = muted)
+                            }
+                            Switch(bioOn, { on ->
+                                if (!on) { Pin.setBiometric(ctx, false); bioOn = false }
+                                else ctx.findActivity()?.let { act ->
+                                    Biometric.prompt(act, "Turn on biometric unlock", "Confirm with your fingerprint or face") { ok ->
+                                        if (ok) { Pin.setBiometric(ctx, true); bioOn = true }
+                                    }
+                                }
+                            }, enabled = bioStatus == Biometric.Status.READY || bioOn)
+                        }
+                    }
                     var after by remember { mutableIntStateOf(Pin.lockAfter(ctx)) }
                     Text("Lock again when NEXA is closed", fontSize = 13.sp, color = muted, modifier = Modifier.padding(top = 6.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
