@@ -139,7 +139,7 @@ object Pin {
     Column(Modifier.fillMaxSize().background(bg).clickable(enabled = false) {}.systemBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(lime), contentAlignment = Alignment.Center) { Icon(Icons.Default.Lock, null, tint = onLime) }
-        Text("Enter your PIN", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 22.dp))
+        Text(tr("Enter your PIN"), color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 22.dp))
         if (wait > 0) LockCountdown(wait, Pin.lockLength(context)) else {
             Dots(entry.length, shake.value)
             Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
@@ -151,7 +151,7 @@ object Pin {
         Keypad(onDigit = { d ->
             if (entry.length < Pin.LENGTH) { entry += d; message = null; if (entry.length == Pin.LENGTH) submit(entry) }
         }, onBack = { entry = entry.dropLast(1) }, enabled = wait == 0L && !checking, onBiometric = if (bio) ({ askBiometric() }) else null)
-        TextButton(onClick = { forgot = true }, modifier = Modifier.padding(top = 18.dp)) { Text("Forgot PIN?", color = muted) }
+        TextButton(onClick = { forgot = true }, modifier = Modifier.padding(top = 18.dp)) { Text(tr("Forgot PIN?"), color = muted) }
     }
     if (forgot) ForgotPinDialog(onClose = { forgot = false }) { Pin.clear(context); forgot = false; onUnlock() }
 }
@@ -163,9 +163,9 @@ object Pin {
         Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(progress = { (waitMs.toFloat() / totalMs).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize(),
                 color = coral, trackColor = raised, strokeWidth = 5.dp)
-            Text("%d:%02d".format(secs / 60, secs % 60), color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(tr("%d:%02d").format(secs / 60, secs % 60), color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Text("Too many wrong tries. Try again when the timer ends.", color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text(tr("Too many wrong tries. Try again when the timer ends."), color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -178,12 +178,12 @@ object Pin {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val google = user?.providerData?.any { it.providerId == "google.com" } == true
-    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text("Reset your PIN") }, text = {
+    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text(tr("Reset your PIN")) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (user == null) Text("You're not signed in to a Nexa account, so the PIN can only be removed by clearing NEXA's data in Android Settings → Apps → NEXA → Storage. That also deletes records stored only on this phone.", color = muted, fontSize = 14.sp)
+            if (user == null) Text(tr("You're not signed in to a Nexa account, so the PIN can only be removed by clearing NEXA's data in Android Settings → Apps → NEXA → Storage. That also deletes records stored only on this phone."), color = muted, fontSize = 14.sp)
             else {
                 Text("Confirm it's you with your Nexa account (${user.email ?: "Google"}). Your PIN will be removed; you can set a new one in Settings.", color = muted, fontSize = 14.sp)
-                if (!google) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Account password") }, singleLine = true,
+                if (!google) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(tr("Account password")) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password))
                 error?.let { Text(it, color = coral, fontSize = 13.sp) }
             }
@@ -221,7 +221,7 @@ object Pin {
                     }
                 }
             }, onBack = { entry = entry.dropLast(1) }, enabled = true)
-            TextButton(onClick = onClose, modifier = Modifier.padding(top = 8.dp)) { Text("Cancel", color = muted) }
+            TextButton(onClick = onClose, modifier = Modifier.padding(top = 8.dp)) { Text(tr("Cancel"), color = muted) }
         }
     }
 }
@@ -234,8 +234,10 @@ object Biometric {
 
     fun status(c: Context): Status {
         if (android.os.Build.VERSION.SDK_INT < 29) return Status.UNSUPPORTED
-        val bm = c.getSystemService(android.hardware.biometrics.BiometricManager::class.java) ?: return Status.UNSUPPORTED
-        val r = if (android.os.Build.VERSION.SDK_INT >= 30) bm.canAuthenticate(authenticators) else @Suppress("DEPRECATION") bm.canAuthenticate()
+        // Fail safe: an odd phone (or test tool) without the service must never crash Settings or the lock screen.
+        val bm = runCatching { c.getSystemService(android.hardware.biometrics.BiometricManager::class.java) }.getOrNull() ?: return Status.UNSUPPORTED
+        val r = runCatching { if (android.os.Build.VERSION.SDK_INT >= 30) bm.canAuthenticate(authenticators) else @Suppress("DEPRECATION") bm.canAuthenticate() }
+            .getOrDefault(android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE)
         return when (r) {
             android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS -> Status.READY
             android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> Status.NOT_ENROLLED

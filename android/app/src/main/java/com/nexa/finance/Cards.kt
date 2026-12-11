@@ -100,7 +100,7 @@ private fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) *
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text("Balance", color = text.copy(alpha = .75f), fontSize = 11.sp)
+                    Text(tr("Balance"), color = text.copy(alpha = .75f), fontSize = 11.sp)
                     MoneyText(balance, 22.sp, text, hidden)
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -129,16 +129,16 @@ private fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) *
     val dark = Color(0xFF111111)
     val incoming = r.kind == "INCOME" || r.kind == "LOAN"
     val who = r.counterparty?.substringBefore(" · ")
-    val title = when { r.kind == "REVIEW" -> "Needs review"; r.kind == "TRANSFER" -> "Own transfer"
-        who != null -> (if (incoming) "From " else "To ") + who
-        r.category != "Other" -> r.category; incoming -> "Money received"; else -> "Money sent" }
+    val title = when { r.kind == "REVIEW" -> tr("Needs review"); r.kind == "TRANSFER" -> tr("Own transfer")
+        who != null -> (if (incoming) tr("From %s") else tr("To %s")).format(who)
+        r.category != "Other" -> tr(r.category); incoming -> tr("Money received"); else -> tr("Money sent") }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFF2F2F2)), contentAlignment = Alignment.Center) { Avatar(r.account, palette[0], 30) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = dark, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${r.account.substringBefore(" (")} • ${gFmt(localDate(r.date), "MMM d")}", color = Color(0xFF8A8A8A), fontSize = 12.sp, maxLines = 1)
         }
-        if (r.kind == "REVIEW") Text("Review", color = Color(0xFFB7791F), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (r.kind == "REVIEW") Text(tr("Review"), color = Color(0xFFB7791F), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         else Text((if (incoming) "+ " else if (r.kind == "TRANSFER") "" else "− ") + etb(r.amount, hidden), fontWeight = FontWeight.Bold, fontSize = 14.sp,
             color = if (incoming) Color(0xFF1E9E55) else dark)
     }
@@ -191,7 +191,7 @@ private fun lerp(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) *
         }
         Row(Modifier.fillMaxWidth()) {
             labels.forEachIndexed { i, l ->
-                Text(l, Modifier.weight(1f).clickable { onSelect(i) }, color = if (i == selected) limeText else muted, fontSize = 12.sp,
+                Text(tr(l), Modifier.weight(1f).clickable { onSelect(i) }, color = if (i == selected) limeText else muted, fontSize = 12.sp,
                     fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -215,20 +215,21 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
     val amt = etb(r.amount, hidden); val acc = r.account.substringBefore(" (")
     val who = r.counterparty?.substringBefore(" · ")
     return when (r.kind) {
-        "INCOME" -> TicketText("You received $amt", "Money in to your $acc account", "Received", true, who?.let { "from $it" })
-        "EXPENSE" -> if (r.category == "Cash withdrawal") TicketText("You withdrew $amt in cash", "Cash out from your $acc account (ATM or branch)", "Withdrawn", true)
-            else TicketText("You sent $amt", "Money out from your $acc account" + if (r.category != "Other") " · ${r.category}" else "", "Sent", true, who?.let { "to $it" })
-        "TRANSFER" -> if (r.transferDirection == "IN") TicketText("You moved in $amt", "From your other account to $acc", "Own transfer", true)
-                      else TicketText("You moved out $amt", "From $acc to your other account", "Own transfer", true)
-        "LOAN" -> TicketText("Loan received: $amt", "Paid into your $acc account", "Loan", true)
-        "REPAYMENT" -> TicketText("You repaid $amt", "Loan repayment from $acc", "Repayment", true)
-        else -> TicketText("Bank message to check", "NEXA couldn't read the amount. Open the original SMS from $acc and fill in the details.", "Needs review", false)
+        // Sentences are templates (%s = amount, account or person) so they can be shown in Amharic too.
+        "INCOME" -> TicketText(tr("You received %s").format(amt), tr("Money in to your %s account").format(acc), tr("Received"), true, who?.let { tr("from %s").format(it) })
+        "EXPENSE" -> if (r.category == "Cash withdrawal") TicketText(tr("You withdrew %s in cash").format(amt), tr("Cash out from your %s account (ATM or branch)").format(acc), tr("Withdrawn"), true)
+            else TicketText(tr("You sent %s").format(amt), tr("Money out from your %s account").format(acc) + if (r.category != "Other") " · ${tr(r.category)}" else "", tr("Sent"), true, who?.let { tr("to %s").format(it) })
+        "TRANSFER" -> if (r.transferDirection == "IN") TicketText(tr("You moved in %s").format(amt), tr("From your other account to %s").format(acc), tr("Own transfer"), true)
+                      else TicketText(tr("You moved out %s").format(amt), tr("From %s to your other account").format(acc), tr("Own transfer"), true)
+        "LOAN" -> TicketText(tr("Loan received: %s").format(amt), tr("Paid into your %s account").format(acc), tr("Loan"), true)
+        "REPAYMENT" -> TicketText(tr("You repaid %s").format(amt), tr("Loan repayment from %s").format(acc), tr("Repayment"), true)
+        else -> TicketText(tr("Bank message to check"), tr("NEXA couldn't read the amount. Open the original SMS from %s and fill in the details.").format(acc), tr("Needs review"), false)
     }
 }
 
 @Composable private fun TicketRow(label: String, value: String, strong: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
-        Text(label, color = muted, fontSize = 13.sp, modifier = Modifier.weight(0.42f))
+        Text(tr(label), color = muted, fontSize = 13.sp, modifier = Modifier.weight(0.42f))
         Text(value, color = ink, fontSize = if (strong) 15.sp else 13.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(0.58f))
     }
@@ -245,16 +246,16 @@ private fun ticketText(r: Record, hidden: Boolean): TicketText {
             TicketBody(r, hidden)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text("Delete", color = coral) }
+                androidx.compose.material3.OutlinedButton(onClick = { confirm = true }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp)) { Text(tr("Delete"), color = coral) }
                 androidx.compose.material3.Button(onClick = onEdit, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = lime, contentColor = onLime)) { Text(if (r.kind == "REVIEW") "Fill in details" else "Edit", fontWeight = FontWeight.Bold) }
             }
         }
     }
     if (confirm) androidx.compose.material3.AlertDialog(onDismissRequest = { confirm = false }, containerColor = raised,
-        title = { Text("Delete this record?") }, text = { Text("It's removed from NEXA (and from Nexa web if synced), not from your SMS inbox.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = coral) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        title = { Text(tr("Delete this record?")) }, text = { Text(tr("It's removed from NEXA (and from Nexa web if synced), not from your SMS inbox.")) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; onDelete() }) { Text(tr("Delete"), color = coral) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } })
 }
 
 /** The ticket itself (message on top, details under the perforation). */

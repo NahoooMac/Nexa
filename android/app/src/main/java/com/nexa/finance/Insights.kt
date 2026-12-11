@@ -43,8 +43,9 @@ object Insights {
             val share = pct(amt, spendTotal)
             if (share >= 25 && buckets.size > 1 || buckets.size == 1) {
                 val cut = amt / 5   // a 20% cut
-                out += Insight(Insight.Kind.TOP, "Most of your money goes to $name",
-                    "$share% of your spending (${money(amt)}) went to $name. Cutting it by a fifth would save about ${money(cut)}.", cut)
+                val n = tr(name)
+                out += Insight(Insight.Kind.TOP, tr("Most of your money goes to %1\$s").format(n),
+                    tr("%1\$s%% of your spending (%2\$s) went to %3\$s. Cutting it by a fifth would save about %4\$s.").format(share, money(amt), n, money(cut)), cut)
             }
         }
 
@@ -54,8 +55,9 @@ object Insights {
             .filter { (_, amt, old) -> old > 0 && amt - old >= 50_000 && amt >= old * 13 / 10 }   // +30% and at least ETB 500 more
             .maxByOrNull { (_, amt, old) -> amt - old }
             ?.let { (name, amt, old) ->
-                out += Insight(Insight.Kind.RISING, "$name is up ${pct(amt - old, old)}%",
-                    "You spent ${money(amt)} on $name, ${money(amt - old)} more than the period before. Going back to your usual would save ${money(amt - old)}.", amt - old)
+                val n = tr(name)
+                out += Insight(Insight.Kind.RISING, tr("%1\$s is up %2\$s%%").format(n, pct(amt - old, old)),
+                    tr("You spent %1\$s on %2\$s, %3\$s more than the period before. Going back to your usual would save %3\$s.").format(money(amt), n, money(amt - old)), amt - old)
             }
 
         // 3. Who you send to most often (many small payments add up)
@@ -63,36 +65,36 @@ object Insights {
             .filter { it.value.size >= 3 }.maxByOrNull { e -> e.value.sumOf { it.amount } }
             ?.let { (who, list) ->
                 val amt = list.sumOf { it.amount }
-                out += Insight(Insight.Kind.PERSON, "${list.size} payments to $who",
-                    "Together that's ${money(amt)}. If these are planned, one monthly transfer is easier to track and costs fewer fees.")
+                out += Insight(Insight.Kind.PERSON, tr("%1\$s payments to %2\$s").format(list.size, who),
+                    tr("Together that's %1\$s. If these are planned, one monthly transfer is easier to track and costs fewer fees.").format(money(amt)))
             }
 
         // 4. Fees and VAT
         if (fees >= 5_000) {
-            out += Insight(Insight.Kind.FEES, "${money(fees)} lost to fees & VAT",
-                "$feeCount transactions had charges. Fewer, larger transfers, or same-bank transfers (usually free), would cut most of this.", fees / 2)
+            out += Insight(Insight.Kind.FEES, tr("%1\$s lost to fees & VAT").format(money(fees)),
+                tr("%1\$s transactions had charges. Fewer, larger transfers, or same-bank transfers (usually free), would cut most of this.").format(feeCount), fees / 2)
         }
 
         // 5. Month-end projection while the period is still running
         if (daysElapsed in 3 until daysInPeriod && spendTotal > 0) {
             val projected = (spendTotal + fees) * daysInPeriod / daysElapsed
             val lastTotal = before.filter { it.kind == "EXPENSE" }.sumOf { it.amount } + before.filter { it.kind != "REVIEW" }.sumOf { it.fee + it.vat }
-            val vs = if (lastTotal > 0) " (last period: ${money(lastTotal)})" else ""
-            out += Insight(Insight.Kind.PACE, "On track to spend ${money(projected)}",
-                "At your pace so far, this period ends at about ${money(projected)}$vs. Daily budget to stay at last period's level: " +
-                    (if (lastTotal > spendTotal + fees) money((lastTotal - spendTotal - fees) / (daysInPeriod - daysElapsed)) + " a day." else "you're already past it."))
+            val vs = if (lastTotal > 0) tr(" (last period: %1\$s)").format(money(lastTotal)) else ""
+            val daily = if (lastTotal > spendTotal + fees) tr("%1\$s a day.").format(money((lastTotal - spendTotal - fees) / (daysInPeriod - daysElapsed))) else tr("you're already past it.")
+            out += Insight(Insight.Kind.PACE, tr("On track to spend %1\$s").format(money(projected)),
+                tr("At your pace so far, this period ends at about %1\$s%2\$s. Daily budget to stay at last period's level: %3\$s").format(money(projected), vs, daily))
         }
 
         // 6. How much of what came in was kept
         if (income > 0) {
             val kept = income - spendTotal - fees
             val rate = pct(kept, income)
-            out += if (kept <= 0) Insight(Insight.Kind.RATE, "You spent more than you received",
-                "Spending was ${money(-kept)} more than money in. Aim to keep at least 10% (${money(income / 10)}) of what comes in.", -kept + income / 10)
-            else if (rate < 20) Insight(Insight.Kind.RATE, "You kept $rate% of your income",
-                "You saved ${money(kept)}. Reaching 20% would mean ${money(income / 5 - kept)} more set aside; try moving it to a goal when money arrives.", income / 5 - kept)
-            else Insight(Insight.Kind.GOOD, "Nice: you kept $rate% of your income",
-                "You saved ${money(kept)} this period. Put it in a goal so it stays saved.")
+            out += if (kept <= 0) Insight(Insight.Kind.RATE, tr("You spent more than you received"),
+                tr("Spending was %1\$s more than money in. Aim to keep at least 10%% (%2\$s) of what comes in.").format(money(-kept), money(income / 10)), -kept + income / 10)
+            else if (rate < 20) Insight(Insight.Kind.RATE, tr("You kept %1\$s%% of your income").format(rate),
+                tr("You saved %1\$s. Reaching 20%% would mean %2\$s more set aside; try moving it to a goal when money arrives.").format(money(kept), money(income / 5 - kept)), income / 5 - kept)
+            else Insight(Insight.Kind.GOOD, tr("Nice: you kept %1\$s%% of your income").format(rate),
+                tr("You saved %1\$s this period. Put it in a goal so it stays saved.").format(money(kept)))
         }
         return out
     }

@@ -106,5 +106,5 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { ReminderAlarms.reschedule(context) }
+    override fun onReceive(context: Context, intent: Intent) { ReminderAlarms.reschedule(context); WeeklyRecap.schedule(context) }
 }

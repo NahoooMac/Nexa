@@ -99,20 +99,20 @@ internal suspend fun googleIdToken(context: Context): String {
     }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(lime), contentAlignment = Alignment.Center) {
-            Text("N", color = onLime, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            Text(tr("N"), color = onLime, fontSize = 28.sp, fontWeight = FontWeight.Black)
         }
         Text(if (register) "Create your Nexa account" else "Sign in to Nexa", fontSize = 22.sp, fontWeight = FontWeight.Black, color = ink)
-        Text("Same account as your Nexa web app. Goals, tasks, reminders and bank transactions stay in sync on both.", color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text(tr("Same account as your Nexa web app. Goals, tasks, reminders and bank transactions stay in sync on both."), color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
         OutlinedButton(onClick = { run { Cloud.signInWithGoogleToken(context, googleIdToken(context)) } }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0x33FFFFFF))) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Text("G", color = Color(0xFF4285F4), fontWeight = FontWeight.Black, fontSize = 13.sp) }
-            Text("   Continue with Google", color = ink, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Text(tr("G"), color = Color(0xFF4285F4), fontWeight = FontWeight.Black, fontSize = 13.sp) }
+            Text(tr("   Continue with Google"), color = ink, fontWeight = FontWeight.SemiBold)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = line); Text("  or  ", color = muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = line) }
-        if (register) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, shape = RoundedCornerShape(14.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+        Row(verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = line); Text(tr("  or  "), color = muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = line) }
+        if (register) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(tr("Name")) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text(tr("Email")) }, singleLine = true, shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(tr("Password")) }, singleLine = true, shape = RoundedCornerShape(14.dp),
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         error?.let { Text(it, color = coral, fontSize = 13.sp, textAlign = TextAlign.Center) }
         Button(onClick = { run { if (register) Cloud.register(context, name, email, password) else Cloud.signIn(context, email, password) } },
@@ -131,7 +131,7 @@ internal suspend fun googleIdToken(context: Context): String {
 private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This month" to Period.Month(0), "Last month" to Period.Month(-1), "All time" to Period.All)
 
 /** Total balance (latest bank balances) with a Today / This month / Last month / All time switch for money in and out. */
-@Composable internal fun HomeBalance(balance: Long, rows: List<Record>, web: List<WebTx>, cal: Cal, hidden: Boolean, toggle: () -> Unit) {
+@Composable internal fun HomeBalance(balance: Long, rows: List<Record>, web: List<WebTx>, cal: Cal, hidden: Boolean, syncing: Boolean = false, toggle: () -> Unit) {
     var choice by rememberSaveableString("This month")
     val range = QUICK.first { it.first == choice }.second.range(LocalDate.now(), cal)
     val s = remember(rows, range) { summary(rows.filter { localDate(it.date) in range }) }
@@ -139,21 +139,27 @@ private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This 
     val webOut = remember(web, range) { web.filter { it.type == "expense" && parseIso(it.date)?.let { d -> d in range } == true }.sumOf { cents(it.amount) } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Total balance", color = muted, fontSize = 15.sp)
+            Text(tr("Total balance"), color = muted, fontSize = 15.sp)
             Icon(if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (hidden) "Show amounts" else "Hide amounts", tint = muted,
                 modifier = Modifier.padding(start = 8.dp).size(18.dp).clip(CircleShape).clickable(onClick = toggle))
+            if (syncing) {
+                CircularProgressIndicator(Modifier.padding(start = 10.dp).size(13.dp), color = limeText, strokeWidth = 2.dp)
+                Text(tr("  ") + tr("Updating…"), color = muted, fontSize = 12.sp)
+            }
         }
-        MoneyText(balance, 40.sp, ink, hidden, FontWeight.Bold)
+        // While new bank messages are read on open, show a placeholder instead of a stale balance.
+        if (syncing) Box(Modifier.padding(vertical = 6.dp).width(220.dp).height(36.dp).clip(RoundedCornerShape(12.dp)).background(raised))
+        else MoneyText(balance, 40.sp, ink, hidden, FontWeight.Bold)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QUICK.forEach { (label, _) ->
                 val sel = label == choice
-                Text(label, Modifier.clip(CircleShape).background(if (sel) lime else card).clickable { choice = label }.padding(horizontal = 14.dp, vertical = 7.dp),
+                Text(tr(label), Modifier.clip(CircleShape).background(if (sel) lime else card).clickable { choice = label }.padding(horizontal = 14.dp, vertical = 7.dp),
                     color = if (sel) onLime else muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.SouthWest, null, tint = limeText, modifier = Modifier.size(15.dp)); Text(" In ", color = muted, fontSize = 13.sp); Text(etb(s.income + webIn, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NorthEast, null, tint = lavender, modifier = Modifier.size(15.dp)); Text(" Out ", color = muted, fontSize = 13.sp); Text(etb(s.spending + webOut, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.SouthWest, null, tint = limeText, modifier = Modifier.size(15.dp)); Text(tr(" In "), color = muted, fontSize = 13.sp); Text(etb(s.income + webIn, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NorthEast, null, tint = lavender, modifier = Modifier.size(15.dp)); Text(tr(" Out "), color = muted, fontSize = 13.sp); Text(etb(s.spending + webOut, hidden), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -166,10 +172,10 @@ private val QUICK = listOf<Pair<String, Period>>("Today" to Period.Today, "This 
     val soon = reminders.filter { !it.dismissed && (parseIso(it.dueDate)?.let { d -> !d.isAfter(today.plusDays(1)) } ?: false) }
     Panel(Modifier, 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text(tr("Today"), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text("${due.size} tasks · ${soon.size} reminders", color = muted, fontSize = 12.sp)
         }
-        if (due.isEmpty() && soon.isEmpty()) Text("Nothing due. Add a task or reminder with the + button.", color = muted, fontSize = 13.sp)
+        if (due.isEmpty() && soon.isEmpty()) Text(tr("Nothing due. Add a task or reminder with the + button."), color = muted, fontSize = 13.sp)
         due.take(4).forEach { TaskRow(it, onToggle = { onToggle(it) }, onDelete = null) }
         if (due.size > 4) TextButton(onClick = openTasks) { Text("See all ${due.size} tasks", color = violetLight) }
         soon.take(2).forEach { r -> ReminderLine(r) { openReminders() } }
@@ -240,8 +246,8 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         SavingsDialog(g, hidden, onClose = { moneyFor = null }) { amount -> store?.setSavings(g, amount); moneyFor = null }
     }
     deleting?.let { g ->
-        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text("Delete \"${g.title}\"?") }, text = { Text("It's removed here and from Nexa web.") },
-            confirmButton = { TextButton(onClick = { store?.deleteGoal(g); deleting = null }) { Text("Delete", color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text("Delete \"${g.title}\"?") }, text = { Text(tr("It's removed here and from Nexa web.")) },
+            confirmButton = { TextButton(onClick = { store?.deleteGoal(g); deleting = null }) { Text(tr("Delete"), color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } })
     }
 }
 
@@ -269,8 +275,8 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
                     Text(if (saved >= g.targetBudget) "Goal reached 🎉" else "${etbWhole(g.targetBudget - saved, hidden)} to go", color = muted, fontSize = 12.sp)
                 }
                 if (g.linkedAccount != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(g.linkedAccount, palette[0], 26); Text("  Follows balance", color = muted, fontSize = 11.sp)
-                } else FilledTonalButton(onClick = onMoney, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Text(" Update saved") }
+                    Avatar(g.linkedAccount, palette[0], 26); Text(tr("  Follows balance"), color = muted, fontSize = 11.sp)
+                } else FilledTonalButton(onClick = onMoney, shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Text(tr(" Update saved")) }
             }
         }
         g.milestones.forEachIndexed { i, m ->
@@ -289,15 +295,15 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Saved so far: ${etb(cents(g.currentSavings), hidden)}", color = muted)
             Chips(listOf("Add", "Take out", "Set total"), mode) { mode = it }
-            OutlinedTextField(add, { add = it }, Modifier.fillMaxWidth(), label = { Text("Amount") }, prefix = { Text("ETB ") }, singleLine = true,
+            OutlinedTextField(add, { add = it }, Modifier.fillMaxWidth(), label = { Text(tr("Amount")) }, prefix = { Text(tr("ETB ")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         }
     }, confirmButton = {
         val v = add.replace(",", "").toDoubleOrNull()
         Button(enabled = v != null && v >= 0, onClick = {
             onSave(when (mode) { "Add" -> g.currentSavings + v!!; "Take out" -> (g.currentSavings - v!!).coerceAtLeast(0.0); else -> v!! })
-        }) { Text("Save") }
-    }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+        }) { Text(tr("Save")) }
+    }, dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } })
 }
 
 @Composable internal fun AddGoalDialog(accounts: List<String>, onClose: () -> Unit, onSave: (title: String, desc: String, category: String, color: String, date: LocalDate?, target: Double?, saved: Double, steps: List<String>, linked: String?) -> Unit) {
@@ -315,39 +321,39 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
     var linkMenu by remember { mutableStateOf(false) }
     val targetValue = target.replace(",", "").toDoubleOrNull()
     val valid = title.isNotBlank() && (!savings || (targetValue != null && targetValue > 0))
-    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text("New goal", fontWeight = FontWeight.Bold) }, text = {
+    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text(tr("New goal"), fontWeight = FontWeight.Bold) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(true to "Savings goal", false to "Life goal").forEachIndexed { i, (v, l) ->
                     SegmentedButton(selected = savings == v, onClick = { savings = v; category = if (v) "savings" else "personal" }, shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(l) }
+                        colors = SegmentedButtonDefaults.colors(activeContainerColor = lime, activeContentColor = onLime, inactiveContainerColor = card, inactiveContentColor = muted)) { Text(tr(l)) }
                 }
             }
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(if (savings) "What are you saving for?" else "Goal") }, singleLine = true)
             if (savings) {
-                OutlinedTextField(target, { target = it }, Modifier.fillMaxWidth(), label = { Text("Target amount") }, prefix = { Text("ETB ") }, singleLine = true,
+                OutlinedTextField(target, { target = it }, Modifier.fillMaxWidth(), label = { Text(tr("Target amount")) }, prefix = { Text(tr("ETB ")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Box {
                     OutlinedButton(onClick = { linkMenu = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.AccountBalance, null, Modifier.size(18.dp)); Text("  " + (linked?.let { "Follows $it balance" } ?: "Track a bank account (optional)"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Default.AccountBalance, null, Modifier.size(18.dp)); Text(tr("  ") + (linked?.let { "Follows $it balance" } ?: "Track a bank account (optional)"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(linkMenu, { linkMenu = false }) {
-                        DropdownMenuItem(text = { Text("Don't link · I'll update it myself") }, onClick = { linked = null; linkMenu = false })
+                        DropdownMenuItem(text = { Text(tr("Don't link · I'll update it myself")) }, onClick = { linked = null; linkMenu = false })
                         accounts.forEach { a -> DropdownMenuItem(text = { Text(a) }, leadingIcon = { Avatar(a, palette[0], 24) }, onClick = { linked = a; linkMenu = false }) }
                     }
                 }
-                if (linked == null) OutlinedTextField(saved, { saved = it }, Modifier.fillMaxWidth(), label = { Text("Already saved (optional)") }, prefix = { Text("ETB ") }, singleLine = true,
+                if (linked == null) OutlinedTextField(saved, { saved = it }, Modifier.fillMaxWidth(), label = { Text(tr("Already saved (optional)")) }, prefix = { Text(tr("ETB ")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             }
-            Text("Category", fontSize = 12.sp, color = muted)
+            Text(tr("Category"), fontSize = 12.sp, color = muted)
             Chips(GOAL_CATEGORIES.map { it.second }, GOAL_CATEGORIES.first { it.first == category }.second) { l -> category = GOAL_CATEGORIES.first { it.second == l }.first }
             OutlinedButton(onClick = { picking = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Default.Event, null, Modifier.size(18.dp)); Text("  " + (date?.let { "Target date: " + it.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)) } ?: "Target date (optional)"))
+                Icon(Icons.Default.Event, null, Modifier.size(18.dp)); Text(tr("  ") + (date?.let { "Target date: " + it.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)) } ?: "Target date (optional)"))
             }
             Text(if (savings) "Steps (optional)" else "Steps to get there", fontSize = 12.sp, color = muted)
             steps.forEachIndexed { i, s -> OutlinedTextField(s, { steps[i] = it }, Modifier.fillMaxWidth(), placeholder = { Text("Step ${i + 1}") }, singleLine = true) }
-            TextButton(onClick = { steps.add("") }) { Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Text(" Add step") }
-            OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("Note (optional)") })
+            TextButton(onClick = { steps.add("") }) { Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Text(tr(" Add step")) }
+            OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text(tr("Note (optional)")) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GOAL_COLORS.forEach { h -> Box(Modifier.size(26.dp).clip(CircleShape).background(hexColor(h)).border(2.dp, if (h == color) Color.White else Color.Transparent, CircleShape).clickable { color = h }) }
             }
@@ -356,15 +362,15 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         Button(enabled = valid, onClick = {
             onSave(title, desc, category, color, date, if (savings) targetValue else null, if (savings && linked == null) saved.replace(",", "").toDoubleOrNull() ?: 0.0 else 0.0,
                 steps.toList(), if (savings) linked else null)
-        }) { Text("Create") }
-    }, dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+        }) { Text(tr("Create")) }
+    }, dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } })
     if (picking) DatePick(date ?: LocalDate.now().plusMonths(3), { date = it; picking = false }) { picking = false }
 }
 
 @Composable internal fun DatePick(initial: LocalDate, onPick: (LocalDate) -> Unit, onClose: () -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = utcMillis(initial))
-    DatePickerDialog(onDismissRequest = onClose, confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { onPick(utcDate(it)) } ?: onClose() }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }) { DatePicker(state) }
+    DatePickerDialog(onDismissRequest = onClose, confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let { onPick(utcDate(it)) } ?: onClose() }) { Text(tr("OK")) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } }) { DatePicker(state) }
 }
 
 // ═══ Tasks ════════════════════════════════════════════════════════════════════
@@ -394,8 +400,8 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         else item { Panel(Modifier, 8.dp) { shown.forEach { t -> TaskRow(t, onToggle = { store.toggleTask(t) }, onDelete = { deleting = t }) } } }
     }
     deleting?.let { t ->
-        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text("Delete task?") }, text = { Text(t.title) },
-            confirmButton = { TextButton(onClick = { store?.deleteTask(t); deleting = null }) { Text("Delete", color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text(tr("Delete task?")) }, text = { Text(t.title) },
+            confirmButton = { TextButton(onClick = { store?.deleteTask(t); deleting = null }) { Text(tr("Delete"), color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } })
     }
 }
 
@@ -419,20 +425,20 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
     var priority by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf<LocalDate?>(LocalDate.now()) }
     var picking by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text("New task", fontWeight = FontWeight.Bold) }, text = {
+    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text(tr("New task"), fontWeight = FontWeight.Bold) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("What needs doing?") })
+            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(tr("What needs doing?")) })
             val today = LocalDate.now()
             Chips(listOf("Today", "Tomorrow", "Pick date", "No date"), when (due) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; null -> "No date"; else -> "Pick date" }) {
                 when (it) { "Today" -> due = today; "Tomorrow" -> due = today.plusDays(1); "No date" -> due = null; else -> picking = true }
             }
             if (due != null && due != today && due != today.plusDays(1)) Text("Due ${dayLabel(due!!)}", color = muted, fontSize = 13.sp)
             Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { priority = !priority }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (priority) Icons.Default.Star else Icons.Outlined.StarOutline, null, tint = if (priority) amber else muted); Text("  Priority", color = if (priority) ink else muted)
+                Icon(if (priority) Icons.Default.Star else Icons.Outlined.StarOutline, null, tint = if (priority) amber else muted); Text(tr("  Priority"), color = if (priority) ink else muted)
             }
         }
-    }, confirmButton = { Button(enabled = title.isNotBlank(), onClick = { onSave(title, priority, due) }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+    }, confirmButton = { Button(enabled = title.isNotBlank(), onClick = { onSave(title, priority, due) }) { Text(tr("Add")) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } })
     if (picking) DatePick(due ?: LocalDate.now(), { due = it; picking = false }) { picking = false }
 }
 
@@ -447,7 +453,7 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         if (!exactAllowed && active.isNotEmpty()) item {
             Surface(Modifier.fillMaxWidth().clickable(onClick = allowExact), shape = RoundedCornerShape(18.dp), color = sand) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AlarmOn, null, tint = amber); Text("  Allow exact alarms so reminders ring on time", Modifier.weight(1f), fontSize = 13.sp); Icon(Icons.Default.ChevronRight, null, tint = muted)
+                    Icon(Icons.Default.AlarmOn, null, tint = amber); Text(tr("  Allow exact alarms so reminders ring on time"), Modifier.weight(1f), fontSize = 13.sp); Icon(Icons.Default.ChevronRight, null, tint = muted)
                 }
             }
         }
@@ -468,8 +474,8 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
         }
     }
     deleting?.let { r ->
-        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text("Delete reminder?") }, text = { Text(r.title) },
-            confirmButton = { TextButton(onClick = { store?.deleteReminder(r); deleting = null }) { Text("Delete", color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { deleting = null }, containerColor = raised, title = { Text(tr("Delete reminder?")) }, text = { Text(r.title) },
+            confirmButton = { TextButton(onClick = { store?.deleteReminder(r); deleting = null }) { Text(tr("Delete"), color = coral) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } })
     }
 }
 
@@ -497,25 +503,25 @@ internal fun goalProgress(g: Goal, balances: Map<String, Long>): Int = when {
     var repeat by remember { mutableStateOf("none") }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text("New reminder", fontWeight = FontWeight.Bold) }, text = {
+    AlertDialog(onDismissRequest = onClose, containerColor = raised, title = { Text(tr("New reminder"), fontWeight = FontWeight.Bold) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Remind me to…") })
+            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(tr("Remind me to…")) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickDate = true }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Event, null, Modifier.size(17.dp)); Text(" " + dayLabel(date), maxLines = 1) }
-                OutlinedButton(onClick = { pickTime = true }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Schedule, null, Modifier.size(17.dp)); Text(" " + (time12(time) ?: "Any time"), maxLines = 1) }
+                OutlinedButton(onClick = { pickDate = true }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Event, null, Modifier.size(17.dp)); Text(tr(" ") + dayLabel(date), maxLines = 1) }
+                OutlinedButton(onClick = { pickTime = true }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.Schedule, null, Modifier.size(17.dp)); Text(tr(" ") + (time12(time) ?: "Any time"), maxLines = 1) }
             }
-            Text("Repeat", fontSize = 12.sp, color = muted)
+            Text(tr("Repeat"), fontSize = 12.sp, color = muted)
             Chips(listOf("Once", "Daily", "Weekly"), when (repeat) { "daily" -> "Daily"; "weekly" -> "Weekly"; else -> "Once" }) { repeat = when (it) { "Daily" -> "daily"; "Weekly" -> "weekly"; else -> "none" } }
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Note (optional)") })
+            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text(tr("Note (optional)")) })
         }
-    }, confirmButton = { Button(enabled = title.isNotBlank(), onClick = { onSave(title, note, date, time, repeat) }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } })
+    }, confirmButton = { Button(enabled = title.isNotBlank(), onClick = { onSave(title, note, date, time, repeat) }) { Text(tr("Add")) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Cancel")) } })
     if (pickDate) DatePick(date, { date = it; pickDate = false }) { pickDate = false }
     if (pickTime) {
         val start = runCatching { java.time.LocalTime.parse(time ?: "09:00") }.getOrDefault(java.time.LocalTime.of(9, 0))
         val state = rememberTimePickerState(initialHour = start.hour, initialMinute = start.minute, is24Hour = false)
         AlertDialog(onDismissRequest = { pickTime = false }, containerColor = raised, text = { TimePicker(state) },
-            confirmButton = { TextButton(onClick = { time = "%02d:%02d".format(state.hour, state.minute); pickTime = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { time = null; pickTime = false }) { Text("No time") } })
+            confirmButton = { TextButton(onClick = { time = "%02d:%02d".format(state.hour, state.minute); pickTime = false }) { Text(tr("OK")) } },
+            dismissButton = { TextButton(onClick = { time = null; pickTime = false }) { Text(tr("No time")) } })
     }
 }

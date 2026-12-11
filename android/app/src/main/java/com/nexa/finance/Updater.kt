@@ -189,12 +189,12 @@ fun UpdateGate(checkRequest: Int, onChecked: (String) -> Unit) {
         UpdateNeed.OPTIONAL -> AlertDialog(
             onDismissRequest = { if (progress !is Updater.Progress.Downloading) { Updater.dismiss(context, i.versionCode); need = UpdateNeed.NONE } },
             icon = { Icon(Icons.Default.SystemUpdate, null, tint = limeText) },
-            title = { Text("NEXA ${i.versionName} is available") },
+            title = { Text(tr("NEXA %s is available").format(i.versionName)) },
             text = { UpdateBody(i, progress, context) },
             confirmButton = { Button(onClick = { start() }, enabled = progress !is Updater.Progress.Downloading,
                 colors = ButtonDefaults.buttonColors(containerColor = lime, contentColor = onLime)) { Text(buttonText(progress, context)) } },
             dismissButton = { TextButton(onClick = { Updater.dismiss(context, i.versionCode); need = UpdateNeed.NONE },
-                enabled = progress !is Updater.Progress.Downloading) { Text("Later", color = muted) } },
+                enabled = progress !is Updater.Progress.Downloading) { Text(tr("Later"), color = muted) } },
             containerColor = card,
         )
         UpdateNeed.REQUIRED -> Box(Modifier.fillMaxSize().background(bg), contentAlignment = Alignment.Center) {
@@ -202,7 +202,7 @@ fun UpdateGate(checkRequest: Int, onChecked: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(72.dp).clip(CircleShape).background(lime), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SystemUpdate, null, tint = onLime, modifier = Modifier.size(34.dp)) }
-                Text("Please update NEXA", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
+                Text(tr("Please update NEXA"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ink)
                 Text("This version (${BuildConfig.VERSION_NAME}) is no longer supported. Update to ${i.versionName} to keep using NEXA. Your data stays on your phone.",
                     color = muted, textAlign = TextAlign.Center)
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(card).padding(16.dp)) { UpdateBody(i, progress, context) }
@@ -225,7 +225,7 @@ private fun buttonText(p: Updater.Progress?, c: Context) = when {
 private fun UpdateBody(i: UpdateInfo, p: Updater.Progress?, c: Context) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (i.notes.isNotBlank()) {
-            Text("What's new", fontWeight = FontWeight.SemiBold, color = ink)
+            Text(tr("What's new"), fontWeight = FontWeight.SemiBold, color = ink)
             Text(i.notes, color = muted, fontSize = 14.sp)
         }
         when (p) {
@@ -234,6 +234,6 @@ private fun UpdateBody(i: UpdateInfo, p: Updater.Progress?, c: Context) {
             is Updater.Progress.Failed -> Text(p.reason, color = coral, fontSize = 13.sp)
             else -> {}
         }
-        if (!Updater.canInstall(c)) Text("Android will ask you once to allow NEXA to install updates. Turn it on, then come back.", color = muted, fontSize = 12.sp)
+        if (!Updater.canInstall(c)) Text(tr("Android will ask you once to allow NEXA to install updates. Turn it on, then come back."), color = muted, fontSize = 12.sp)
     }
 }

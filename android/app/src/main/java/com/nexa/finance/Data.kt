@@ -170,7 +170,29 @@ class Store(private val context: Context) {
         val n = runCatching { importSms() }.getOrDefault(0)
         prefs.edit().putBoolean(key, true).apply(); return n
     }
+    /**
+     * Fast check on every open: reads only messages newer than the last check (with a 10-minute overlap;
+     * copies are dropped by the duplicate rules), so balances are current before they're shown.
+     */
+    suspend fun importNew(): Int = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("privacy", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("smsEnabled", false) ||
+            context.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@withContext 0
+        val since = prefs.getLong("lastSmsScan", System.currentTimeMillis() - 3 * 86_400_000L) - 10 * 60_000L
+        var newest = since; var count = 0
+        context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf("address", "body", "date"), "date > ?", arrayOf(since.toString()), "date ASC")?.use { c ->
+            while (c.moveToNext()) {
+                ensureActive()
+                if (ingest(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getLong(2))) count++
+                newest = maxOf(newest, c.getLong(2))
+            }
+        }
+        prefs.edit().putLong("lastSmsScan", maxOf(newest, System.currentTimeMillis() - 60_000L)).apply()
+        count
+    }
+
     suspend fun importSms(): Int = withContext(Dispatchers.IO) {
+        context.getSharedPreferences("privacy", Context.MODE_PRIVATE).edit().putLong("lastSmsScan", System.currentTimeMillis()).apply()
         var count = 0
         context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI,
             arrayOf("address", "body", "date"), null, null, "date ASC")?.use { c ->
